@@ -14,7 +14,9 @@ const Login = () => {
   const [newPassword, setNewPassword] = useState('');
   const emailInputRef = useRef(null);
 
-  const [otpArray, setOtpArray] = useState(['', '', '', '', '']);
+  const [otpLength, setOtpLength] = useState(6);
+  const [hasExactOtpLength, setHasExactOtpLength] = useState(false);
+  const [otpArray, setOtpArray] = useState(Array(6).fill(''));
   const inputRefs = useRef([]);
   const [phoneCodeHash, setPhoneCodeHash] = useState('');
   const [loading, setLoading] = useState(false);
@@ -118,6 +120,12 @@ const Login = () => {
       });
 
       if (response.status === 200 && response.data && response.data.phoneCodeHash) {
+        const receivedLength = Number(response.data.codeLength);
+        const validLength = Number.isInteger(receivedLength) && receivedLength > 0;
+        const nextLength = validLength ? receivedLength : 6;
+        setOtpLength(nextLength);
+        setHasExactOtpLength(validLength);
+        setOtpArray(Array(nextLength).fill(''));
         setPhoneCodeHash(response.data.phoneCodeHash);
         setStep(2);
       } else if (response.notFound) {
@@ -147,7 +155,8 @@ const Login = () => {
   const handleVerifyOTP = async (e, directOtpCode = null) => {
     if (e) e.preventDefault();
     const otpCode = directOtpCode || otpArray.join('');
-    if (otpCode.length < 5 && !twoFARequired) {
+    const minRequiredLength = hasExactOtpLength ? otpLength : 5;
+    if (otpCode.length < minRequiredLength && !twoFARequired) {
       addToast({ message: 'Please enter the complete OTP.', type: 'warning' });
       return;
     }
@@ -175,7 +184,7 @@ const Login = () => {
           addToast({ message: verifyResponse.message || 'Password reset successfully.', type: 'success' });
           setLoginMode('password');
           setStep(1);
-          setOtpArray(['', '', '', '', '']);
+          setOtpArray(Array(otpLength).fill(''));
           setPassword('');
           setNewPassword('');
         } else {
@@ -221,7 +230,7 @@ const Login = () => {
     if (val) {
       newOtp[index] = val;
       setOtpArray(newOtp);
-      if (index < 4) {
+      if (index < otpLength - 1) {
         inputRefs.current[index + 1]?.focus();
       }
     } else {
@@ -238,14 +247,14 @@ const Login = () => {
 
   const handleOtpPaste = (e) => {
     e.preventDefault();
-    const pastedData = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 5);
+    const pastedData = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, otpLength);
     if (pastedData) {
-      const newOtp = [...otpArray];
+      const newOtp = Array(otpLength).fill('');
       pastedData.split('').forEach((char, i) => {
         newOtp[i] = char;
       });
       setOtpArray(newOtp);
-      const focusIndex = Math.min(pastedData.length, 4);
+      const focusIndex = Math.min(pastedData.length, otpLength - 1);
       inputRefs.current[focusIndex]?.focus();
     }
   };
@@ -358,7 +367,7 @@ const Login = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setOtpArray(['', '', '', '', '']);
+                    setOtpArray(Array(otpLength).fill(''));
                     setStep(1);
                   }}
                   className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors text-slate-500"
@@ -372,18 +381,18 @@ const Login = () => {
                 </p>
               </div>
 
-              <div className="flex justify-center gap-3 py-4" onPaste={handleOtpPaste}>
+              <div className="flex justify-center gap-2 py-4" onPaste={handleOtpPaste}>
                 {otpArray.map((digit, index) => (
                   <input
                     key={index}
                     ref={(el) => (inputRefs.current[index] = el)}
                     type="text"
+                    inputMode="numeric"
                     maxLength={1}
-                    className="w-12 h-14 text-center text-xl font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-primary-500 focus:border-primary-500 text-slate-900 dark:text-white"
+                    className="flex-1 min-w-0 max-w-12 h-12 sm:h-14 text-center text-xl font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-primary-500 focus:border-primary-500 text-slate-900 dark:text-white"
                     value={digit}
                     onChange={(e) => handleOtpChange(index, e.target.value)}
                     onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                    required={!twoFARequired}
                   />
                 ))}
               </div>

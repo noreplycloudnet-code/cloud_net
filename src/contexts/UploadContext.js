@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { API } from '../config/Init';
 import axios from 'axios';
-import { FileUp, FolderUp, X, Check, AlertCircle, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { FileUp, FolderUp, X, Check, AlertCircle, ChevronDown, ChevronUp, Loader2, RotateCcw, Ban } from 'lucide-react';
 import { getSocket } from '../services/socket';
 
 const UploadContext = createContext();
@@ -264,21 +264,40 @@ export const UploadProvider = ({ children }) => {
                     
                     <div className="flex items-center ml-2 shrink-0">
                       {upload.status === 'uploading' && (
-                        <button 
-                          onClick={() => cancelUpload(upload.id)} 
-                          className="text-xs text-slate-400 hover:text-rose-500 font-medium px-2 py-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                        <button
+                          onClick={() => cancelUpload(upload.id)}
+                          title="Cancel"
+                          aria-label="Cancel upload"
+                          className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                         >
-                          Cancel
+                          <X className="w-4 h-4" />
                         </button>
                       )}
-                      {upload.status === 'completed' && <Check className="w-5 h-5 text-emerald-500" />}
+                      {upload.status === 'completed' && (
+                        <span title="Completed" aria-label="Upload completed" className="p-1">
+                          <Check className="w-5 h-5 text-emerald-500" />
+                        </span>
+                      )}
                       {upload.status === 'failed' && (
-                        <div className="flex items-center gap-1.5">
-                           <button onClick={() => retryUpload(upload.id)} className="text-xs text-sky-500 hover:text-sky-600 font-medium">Retry</button>
-                           <AlertCircle className="w-5 h-5 text-rose-500" title={upload.error} />
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => retryUpload(upload.id)}
+                            title="Retry"
+                            aria-label="Retry upload"
+                            className="text-sky-500 hover:text-sky-600 p-1.5 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-950/30 transition-colors"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                          </button>
+                          <span title={upload.error || 'Upload failed'} aria-label="Upload failed" className="p-1">
+                            <AlertCircle className="w-5 h-5 text-rose-500" />
+                          </span>
                         </div>
                       )}
-                      {upload.status === 'cancelled' && <span className="text-xs text-slate-400">Cancelled</span>}
+                      {upload.status === 'cancelled' && (
+                        <span title="Cancelled" aria-label="Upload cancelled" className="p-1">
+                          <Ban className="w-4 h-4 text-slate-400" />
+                        </span>
+                      )}
                     </div>
                   </div>
 

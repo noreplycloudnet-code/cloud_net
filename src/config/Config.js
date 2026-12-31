@@ -5,7 +5,7 @@ class Config {
                 // this.backendurl = typeof window !== 'undefined' && window.location.hostname ? `http://${window.location.hostname}:5000/cloudnet/v1/` : "http://192.168.1.4:5000/cloudnet/v1/";
                 // this.socketurl = typeof window !== 'undefined' ? `http://${window.location.hostname}:5001` : "http://192.168.1.4:5001";
                 this.backendurl = "https://api-cloudnet.onrender.com/cloudnet/v1/";
-                this.socketurl = "https://api-cloudnet.onrender.com";
+                this.socketurl = "https://socket-cloudnet.onrender.com";
                 this.accesskey = "Cloud_Net_A4C9D2F1-5F21-A5E7-4C8B-C1D9B6F0A277"
                 this.issuer = "web"
                 this.upiId = ""

@@ -177,7 +177,7 @@ const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' 
               maxLength={6}
               autoFocus
             />
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Enter the 5-digit code sent to your Telegram app on +91 {clean10Digits(phone)}.</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Enter the verification code sent to your Telegram app on +91 {clean10Digits(phone)}.</p>
           </div>
           <div className="flex gap-2">
             <button 
