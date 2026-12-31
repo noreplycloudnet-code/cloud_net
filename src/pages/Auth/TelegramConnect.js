@@ -1,0 +1,240 @@
+import React, { useState, useEffect } from 'react';
+import { useDispatch } from 'react-redux';
+import { setTelegramStatus } from '../../store/authSlice';
+import { API } from '../../config/Init';
+import { useToast } from '../../contexts/ToastContext';
+import { Send, ShieldCheck, X, Loader2, KeyRound } from 'lucide-react';
+
+const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' }) => {
+  const clean10Digits = (val) => {
+    if (!val) return '';
+    let digits = String(val).replace(/\D/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) {
+      digits = digits.slice(2);
+    } else if (digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    }
+    return digits.slice(0, 10);
+  };
+
+  const [step, setStep] = useState(1); 
+  const [phone, setPhone] = useState(() => clean10Digits(initialPhone));
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [phoneCodeHash, setPhoneCodeHash] = useState('');
+  const [loading, setLoading] = useState(false);
+  
+  const dispatch = useDispatch();
+  const { addToast } = useToast();
+
+  useEffect(() => {
+    if (initialPhone) {
+      setPhone(clean10Digits(initialPhone));
+    }
+  }, [initialPhone]);
+
+  const handlePhoneChange = (e) => {
+    setPhone(clean10Digits(e.target.value));
+  };
+
+  const handleSendCode = async (e) => {
+    if (e) e.preventDefault();
+    const rawNumber = clean10Digits(phone);
+    if (!rawNumber || rawNumber.length < 10) {
+      addToast({ message: 'Please enter a valid 10-digit mobile number.', type: 'error' });
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await API.sendTelegramCode({
+        phoneNumber: `+91${rawNumber}`,
+        type: 'connect'
+      });
+      if (res.status === 200 && res.data?.phoneCodeHash) {
+        setPhoneCodeHash(res.data.phoneCodeHash);
+        setStep(2);
+        addToast({ message: 'OTP sent to your Telegram app!', type: 'success' });
+      } else {
+        addToast({ message: res.message || 'Failed to send OTP to Telegram.', type: 'error' });
+      }
+    } catch (error) {
+      const msg = error.response?.data?.message || error.message || 'Error sending code';
+      addToast({ message: msg, type: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyCode = async (e) => {
+    if (e) e.preventDefault();
+    if (!code) {
+      addToast({ message: 'Please enter the code from Telegram.', type: 'error' });
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await API.verifyTelegramCode({
+        phoneNumber: `+91${clean10Digits(phone)}`,
+        phoneCodeHash,
+        code,
+        password,
+        type: 'connect'
+      });
+
+      if (res.status === 200) {
+        dispatch(setTelegramStatus(true));
+        addToast({ message: "Telegram cloud storage connected successfully!", type: 'success' });
+        if (onSuccess) onSuccess();
+        if (onClose) onClose();
+      } else {
+        addToast({ message: res.message || 'Verification failed.', type: 'error' });
+      }
+    } catch (error) {
+      const msg = error.response?.data?.message || error.message || '';
+      if (msg.includes("SESSION_PASSWORD_NEEDED") || msg.includes("Two-step verification")) {
+        setStep(3);
+        addToast({ message: "Two-Step Verification required. Please enter your 2FA password.", type: 'info' });
+      } else {
+        addToast({ message: msg || 'Error verifying code.', type: 'error' });
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  const content = (
+    <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl transition-colors max-w-md w-full relative">
+      {onClose && (
+        <button 
+          onClick={onClose}
+          className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg"
+        >
+          <X size={20} />
+        </button>
+      )}
+
+      <div className="flex items-center gap-3 mb-4">
+        <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center">
+          <Send size={22} className="-rotate-12" />
+        </div>
+        <div>
+          <h3 className="text-lg font-bold text-slate-800 dark:text-white">Connect Telegram Storage</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Stores your files in your Telegram Saved Messages chat</p>
+        </div>
+      </div>
+      
+      {step === 1 && (
+        <form onSubmit={handleSendCode} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Mobile Number</label>
+            <div className="flex items-center w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-sky-500 focus-within:border-sky-500 transition-all">
+              {/* Static unchangeable +91 prefix without flag */}
+              <div className="px-3.5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 select-none shrink-0 tracking-wider">
+                +91
+              </div>
+              {/* Vertical separator line */}
+              <div className="w-[1px] h-6 bg-slate-300 dark:bg-slate-700 shrink-0" />
+              {/* 10-digit number input */}
+              <input 
+                type="tel" 
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={10}
+                className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 dark:text-white text-sm outline-none placeholder-slate-400 dark:placeholder-slate-500 font-medium tracking-wide" 
+                value={phone} 
+                onChange={handlePhoneChange} 
+                required 
+                placeholder="123-456-7890" 
+                autoFocus
+              />
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">An OTP will be sent to your active Telegram application.</p>
+          </div>
+          <button 
+            type="submit" 
+            disabled={loading || phone.length < 10} 
+            className="w-full bg-sky-500 hover:bg-sky-600 disabled:opacity-50 disabled:hover:bg-sky-500 text-white font-medium py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 text-sm shadow-md shadow-sky-500/20 cursor-pointer"
+          >
+            {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={16} />}
+            {loading ? 'Sending OTP...' : 'Send OTP to Telegram'}
+          </button>
+        </form>
+      )}
+
+      {step === 2 && (
+        <form onSubmit={handleVerifyCode} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Telegram Verification Code</label>
+            <input 
+              type="text" 
+              className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-center text-lg tracking-widest font-semibold focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none transition-all" 
+              value={code} 
+              onChange={e => setCode(e.target.value)} 
+              required 
+              placeholder="12345" 
+              maxLength={6}
+              autoFocus
+            />
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Enter the 5-digit code sent to your Telegram app on +91 {clean10Digits(phone)}.</p>
+          </div>
+          <div className="flex gap-2">
+            <button 
+              type="button"
+              onClick={() => setStep(1)}
+              className="w-1/3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-sm font-medium py-2.5 rounded-xl transition-colors"
+            >
+              Back
+            </button>
+            <button 
+              type="submit" 
+              disabled={loading} 
+              className="w-2/3 bg-sky-500 hover:bg-sky-600 text-white font-medium py-2.5 rounded-xl disabled:opacity-50 transition-colors flex items-center justify-center gap-2 text-sm shadow-md shadow-sky-500/20"
+            >
+              {loading ? <Loader2 size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
+              {loading ? 'Verifying...' : 'Verify & Connect'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {step === 3 && (
+        <form onSubmit={handleVerifyCode} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Telegram Two-Step Password</label>
+            <input 
+              type="password" 
+              className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-sky-500 outline-none" 
+              value={password} 
+              onChange={e => setPassword(e.target.value)} 
+              required 
+              placeholder="Your 2FA Password" 
+            />
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Two-Step Verification is active on your Telegram account.</p>
+          </div>
+          <button 
+            type="submit" 
+            disabled={loading} 
+            className="w-full bg-sky-500 hover:bg-sky-600 text-white font-medium py-2.5 rounded-xl disabled:opacity-50 transition-colors flex items-center justify-center gap-2 text-sm shadow-md shadow-sky-500/20"
+          >
+            {loading ? <Loader2 size={18} className="animate-spin" /> : <KeyRound size={18} />}
+            {loading ? 'Verifying...' : 'Submit Password & Connect'}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+
+  if (onClose) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        {content}
+      </div>
+    );
+  }
+
+  return content;
+};
+
+export default TelegramConnect;
