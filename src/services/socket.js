@@ -5,7 +5,7 @@ let socketInstance = null;
 
 export const getSocket = () => {
   if (!socketInstance) {
-    const socketUrl = Config.socketurl || (typeof window !== 'undefined' ? `http://${window.location.hostname}:5001` : 'http://192.168.1.4:5001');
+    const socketUrl = Config.socketurl;
     socketInstance = io(socketUrl, {
       transports: ['websocket', 'polling'],
       autoConnect: true,
