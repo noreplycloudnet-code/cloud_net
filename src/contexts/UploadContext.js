@@ -22,8 +22,8 @@ const formatEta = (seconds) => {
   return `${hrs}h ${mins % 60}m left`;
 };
 
-const CHUNK_MAX_RETRIES = 3;
-const CHUNK_CONCURRENCY = 3;
+const CHUNK_MAX_RETRIES = 6; // Enough backoff to ride out a brief server restart (502 / transient CORS)
+const CHUNK_CONCURRENCY = 2; // Keeps peak server RAM low (~4 MB in flight)
 
 const UploadContext = createContext();
 
@@ -204,10 +204,15 @@ export const UploadProvider = ({ children }) => {
           }
 
           inFlightBytes.delete(idx);
+          // Do not retry unrecoverable client errors
+          if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+            throw new Error(res.message || `Chunk upload failed (HTTP ${res.status})`);
+          }
           if (attempt === CHUNK_MAX_RETRIES) {
             throw new Error(res.message || `Chunk upload failed at ${formatBytes(chunk.globalStart)}`);
           }
-          await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt - 1)));
+          const backoffMs = Math.min(15000, 2000 * Math.pow(2, attempt - 1));
+          await new Promise(r => setTimeout(r, backoffMs));
         }
       };
 
