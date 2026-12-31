@@ -585,6 +585,41 @@ export default class APIs {
                         });
         }
 
+        async initChunkedUpload(payload, config = {}) {
+                return axios.post(`${Config.backendurl}cloudnet/files/upload/init`, payload, config)
+                        .then(res => res.data)
+                        .catch(err => {
+                            if (axios.isCancel(err)) throw err;
+                            return { status: err.response?.status || 500, message: err.response?.data?.message || err.message };
+                        });
+        }
+
+        async uploadChunk(chunkHeaders, chunkBlob, config = {}) {
+                return axios.post(`${Config.backendurl}cloudnet/files/upload/chunk`, chunkBlob, {
+                        ...config,
+                        headers: {
+                                'Content-Type': 'application/octet-stream',
+                                ...chunkHeaders,
+                                ...(config.headers || {})
+                        },
+                        transformRequest: [(data) => data]
+                })
+                        .then(res => res.data)
+                        .catch(err => {
+                            if (axios.isCancel(err)) throw err;
+                            return { status: err.response?.status || 500, message: err.response?.data?.message || err.message };
+                        });
+        }
+
+        async completeChunkedUpload(payload, config = {}) {
+                return axios.post(`${Config.backendurl}cloudnet/files/upload/complete`, payload, config)
+                        .then(res => res.data)
+                        .catch(err => {
+                            if (axios.isCancel(err)) throw err;
+                            return { status: err.response?.status || 500, message: err.response?.data?.message || err.message };
+                        });
+        }
+
         async uploadFolder(formData, config = {}) {
                 return axios.post(`${Config.backendurl}cloudnet/files/upload-folder`, formData, config)
                         .then(res => res.data)

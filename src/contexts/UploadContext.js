@@ -1,8 +1,29 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { API } from '../config/Init';
 import axios from 'axios';
 import { FileUp, FolderUp, X, Check, AlertCircle, ChevronDown, ChevronUp, Loader2, RotateCcw, Ban } from 'lucide-react';
 import { getSocket } from '../services/socket';
+
+const formatBytes = (bytes) => {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  const val = bytes / Math.pow(1024, i);
+  return `${val >= 10 || i === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[i]}`;
+};
+
+const formatEta = (seconds) => {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  if (seconds < 60) return `${Math.ceil(seconds)}s left`;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.round(seconds % 60);
+  if (mins < 60) return `${mins}m ${secs}s left`;
+  const hrs = Math.floor(mins / 60);
+  return `${hrs}h ${mins % 60}m left`;
+};
+
+const CHUNK_MAX_RETRIES = 3;
+const CHUNK_CONCURRENCY = 3;
 
 const UploadContext = createContext();
 
@@ -11,6 +32,7 @@ export const useUpload = () => useContext(UploadContext);
 export const UploadProvider = ({ children }) => {
   const [uploads, setUploads] = useState([]);
   const [isWidgetMinimized, setIsWidgetMinimized] = useState(false);
+  const canceledIdsRef = useRef(new Set());
 
   const generateId = () => Math.random().toString(36).substring(2, 9);
 
@@ -41,11 +63,12 @@ export const UploadProvider = ({ children }) => {
       
       setUploads(prev => prev.map(u => {
         if (u.id !== uploadId) return u;
+        if (canceledIdsRef.current.has(uploadId) && status === 'uploading') return u;
 
         let stageText = u.stageText;
-        if (stage === 'preparing') {
+        if (stage === 'preparing' && !u.file) {
           stageText = 'Preparing file for Telegram...';
-        } else if (stage === 'telegram') {
+        } else if (stage === 'telegram' && !u.file) {
           stageText = `Uploading to Telegram ${progress}%`;
         } else if (stage === 'completed') {
           stageText = 'Uploaded to Telegram Saved Messages';
@@ -70,6 +93,178 @@ export const UploadProvider = ({ children }) => {
       socket.off('upload-status', handleProgress);
     };
   }, []);
+
+  const executeChunkedUpload = async (id, file, parentFolderId, onSuccess, source) => {
+    canceledIdsRef.current.delete(id);
+
+    try {
+      const socket = getSocket();
+      socket.emit('subscribe', id);
+    } catch (_) {}
+
+    try {
+      // 1. Initialize zero-disk chunked upload session on backend
+      const initRes = await API.initChunkedUpload({
+        uploadId: id,
+        name: file.name,
+        mimetype: file.type || 'application/octet-stream',
+        size: file.size,
+        parentFolderId: parentFolderId || 'null'
+      }, { cancelToken: source.token });
+
+      if (initRes.status !== 200 || !initRes.data) {
+        setUploads(prev => prev.map(u => u.id === id ? {
+          ...u,
+          status: 'failed',
+          error: initRes.message || 'Failed to initialize upload'
+        } : u));
+        return;
+      }
+
+      const { httpChunkSize, tgPartSize, totalParts } = initRes.data;
+
+      // 2. Build list of 4 MB chunks mapped to Telegram parts (1.5 GB each)
+      const chunks = [];
+      for (let partIndex = 1; partIndex <= totalParts; partIndex++) {
+        const partStart = (partIndex - 1) * tgPartSize;
+        const partEnd = Math.min(file.size, partIndex * tgPartSize);
+        const partSize = partEnd - partStart;
+        for (let chunkOffset = 0; chunkOffset < partSize; chunkOffset += httpChunkSize) {
+          const globalStart = partStart + chunkOffset;
+          const globalEnd = Math.min(partEnd, globalStart + httpChunkSize);
+          chunks.push({ partIndex, chunkOffset, globalStart, globalEnd, size: globalEnd - globalStart });
+        }
+      }
+
+      let completedBytes = 0;
+      const inFlightBytes = new Map();
+      let nextChunkIdx = 0;
+      let fatalError = null;
+      const startedAt = Date.now();
+      let lastUiUpdate = 0;
+
+      const updateLocalProgress = (partIndex, force = false) => {
+        if (canceledIdsRef.current.has(id)) return;
+        const now = Date.now();
+        if (!force && now - lastUiUpdate < 200) return;
+        lastUiUpdate = now;
+
+        let currentInFlight = 0;
+        for (const v of inFlightBytes.values()) currentInFlight += v;
+        const totalSent = Math.min(file.size, completedBytes + currentInFlight);
+        const progress = Math.min(99, Math.round((totalSent / file.size) * 100));
+        const elapsedSec = Math.max(0.25, (now - startedAt) / 1000);
+        const speedBps = totalSent / elapsedSec;
+        const remainingBytes = Math.max(0, file.size - totalSent);
+        const etaText = speedBps > 0 ? formatEta(remainingBytes / speedBps) : '';
+        const speedText = totalSent > 0 ? ` · ${formatBytes(speedBps)}/s${etaText ? ` · ${etaText}` : ''}` : '';
+        const partPrefix = totalParts > 1 ? `Part ${partIndex}/${totalParts} · ` : '';
+        const stageText = `${partPrefix}${progress}% (${formatBytes(totalSent)} / ${formatBytes(file.size)})${speedText}`;
+
+        setUploads(prev => prev.map(u => u.id === id && u.status === 'uploading' ? {
+          ...u,
+          progress: Math.max(u.progress, progress),
+          stageText
+        } : u));
+      };
+
+      const sendChunkWithRetry = async (chunk, idx) => {
+        const blob = file.slice(chunk.globalStart, chunk.globalEnd);
+        for (let attempt = 1; attempt <= CHUNK_MAX_RETRIES; attempt++) {
+          if (canceledIdsRef.current.has(id)) {
+            throw axios.Cancel('User cancelled');
+          }
+          const res = await API.uploadChunk(
+            {
+              'x-upload-id': id,
+              'x-part-index': String(chunk.partIndex),
+              'x-chunk-offset': String(chunk.chunkOffset)
+            },
+            blob,
+            {
+              cancelToken: source.token,
+              onUploadProgress: (evt) => {
+                if (evt.total) {
+                  inFlightBytes.set(idx, Math.min(chunk.size, evt.loaded));
+                  updateLocalProgress(chunk.partIndex);
+                }
+              }
+            }
+          );
+
+          if (res.status === 200) {
+            inFlightBytes.delete(idx);
+            completedBytes += chunk.size;
+            updateLocalProgress(chunk.partIndex, true);
+            return;
+          }
+
+          if (res.status === 499 || res.message === 'USER_CANCELED') {
+            throw axios.Cancel('User cancelled');
+          }
+
+          inFlightBytes.delete(idx);
+          if (attempt === CHUNK_MAX_RETRIES) {
+            throw new Error(res.message || `Chunk upload failed at ${formatBytes(chunk.globalStart)}`);
+          }
+          await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt - 1)));
+        }
+      };
+
+      // 3. Upload chunks with controlled concurrency to keep upload pipe saturated
+      const worker = async () => {
+        while (!fatalError) {
+          if (canceledIdsRef.current.has(id)) break;
+          const idx = nextChunkIdx++;
+          if (idx >= chunks.length) break;
+          try {
+            await sendChunkWithRetry(chunks[idx], idx);
+          } catch (err) {
+            fatalError = err;
+            break;
+          }
+        }
+      };
+
+      await Promise.all(
+        Array.from({ length: Math.min(CHUNK_CONCURRENCY, chunks.length) }, () => worker())
+      );
+
+      if (fatalError) throw fatalError;
+      if (canceledIdsRef.current.has(id)) return;
+
+      // 4. Finalize metadata in database
+      setUploads(prev => prev.map(u => u.id === id && u.status === 'uploading' ? {
+        ...u,
+        progress: 99,
+        stageText: 'Finalizing in Telegram...'
+      } : u));
+
+      const completeRes = await API.completeChunkedUpload({ uploadId: id }, { cancelToken: source.token });
+      if (completeRes.status === 200) {
+        setUploads(prev => prev.map(u => u.id === id ? {
+          ...u,
+          progress: 100,
+          status: 'completed',
+          stageText: 'Uploaded to Telegram Saved Messages'
+        } : u));
+        if (onSuccess) onSuccess();
+      } else {
+        setUploads(prev => prev.map(u => u.id === id ? {
+          ...u,
+          status: 'failed',
+          error: completeRes.message || 'Failed to finalize upload'
+        } : u));
+      }
+    } catch (error) {
+      if (axios.isCancel(error) || canceledIdsRef.current.has(id)) {
+        setUploads(prev => prev.map(u => u.id === id ? { ...u, status: 'cancelled', stageText: 'Cancelled' } : u));
+      } else {
+        const errorMsg = error.response?.data?.message || error.message || 'Upload failed';
+        setUploads(prev => prev.map(u => u.id === id ? { ...u, status: 'failed', error: errorMsg } : u));
+      }
+    }
+  };
 
   const executeUpload = async (id, type, formData, onSuccess, source) => {
     formData.append('uploadId', id);
@@ -137,6 +332,30 @@ export const UploadProvider = ({ children }) => {
     executeUpload(id, type, formData, onSuccess, source);
   };
 
+  const startChunkedFileUpload = (file, parentFolderId, onSuccess) => {
+    const id = generateId();
+    const source = axios.CancelToken.source();
+
+    setUploads(prev => [
+      ...prev,
+      {
+        id,
+        name: file.name,
+        type: 'file',
+        progress: 0,
+        stageText: 'Connecting to Telegram...',
+        status: 'uploading',
+        cancelToken: source,
+        file,
+        parentFolderId,
+        onSuccess
+      }
+    ]);
+    setIsWidgetMinimized(false);
+
+    executeChunkedUpload(id, file, parentFolderId, onSuccess, source);
+  };
+
   const retryUpload = (id) => {
     const upload = uploads.find(u => u.id === id);
     if (!upload) return;
@@ -146,23 +365,23 @@ export const UploadProvider = ({ children }) => {
       ...u, 
       status: 'uploading', 
       progress: 0, 
-      stageText: 'Preparing for Telegram...',
+      stageText: 'Connecting to Telegram...',
       cancelToken: source, 
       error: null 
     } : u));
     
-    executeUpload(id, upload.type, upload.formData, upload.onSuccess, source);
+    if (upload.file) {
+      executeChunkedUpload(id, upload.file, upload.parentFolderId, upload.onSuccess, source);
+    } else {
+      executeUpload(id, upload.type, upload.formData, upload.onSuccess, source);
+    }
   };
 
   const uploadFiles = (files, parentFolderId, onSuccess) => {
     if (!files || !files.length) return;
-    // Upload each file independently so each has its own real-time Telegram progress bar
+    // Upload each file directly in 4 MB chunks (zero server disk usage, instant progress, retryable)
     for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const formData = new FormData();
-      formData.append('files', file);
-      formData.append('parentFolderId', parentFolderId || 'null');
-      startUpload('file', formData, file.name, onSuccess);
+      startChunkedFileUpload(files[i], parentFolderId, onSuccess);
     }
   };
 
@@ -184,6 +403,7 @@ export const UploadProvider = ({ children }) => {
   const cancelUpload = async (id) => {
     const upload = uploads.find(u => u.id === id);
     if (upload && upload.status === 'uploading') {
+      canceledIdsRef.current.add(id);
       try {
         API.cancelUpload(id).catch(() => {});
       } catch (_) {}
