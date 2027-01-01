@@ -6,7 +6,6 @@ import {
   ChevronRight, 
   Search, 
   X, 
-  Loader2, 
   Check, 
   ArrowUp, 
   ArrowDown, 
@@ -18,6 +17,7 @@ import {
   Archive, 
   File as GenericFileIcon 
 } from 'lucide-react';
+import CloudLoader from '../Common/CloudLoader';
 import APIs from '../../config/APIs';
 
 const API = new APIs();
@@ -452,7 +452,7 @@ const MoveModal = ({
                 className="p-1.5 rounded-lg bg-primary-600 hover:bg-primary-500 text-white disabled:opacity-50 transition-colors"
                 title="Create"
               >
-                {isCreating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                {isCreating ? <CloudLoader size="xs" /> : <Check className="w-3.5 h-3.5" />}
               </button>
               <button
                 type="button"
@@ -468,8 +468,7 @@ const MoveModal = ({
           {/* Loading Indicator */}
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-400">
-              <Loader2 className="w-6 h-6 animate-spin text-primary-500" />
-              <span className="text-xs">Loading contents...</span>
+              <CloudLoader size="md" text="Loading contents..." />
             </div>
           ) : sortedFolders.length === 0 && sortedFiles.length === 0 && !isCreatingFolder ? (
             /* Empty State */
@@ -594,7 +593,7 @@ const MoveModal = ({
             >
               {isMoving ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <CloudLoader size="xs" />
                   <span>Moving...</span>
                 </>
               ) : (

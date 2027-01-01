@@ -41,6 +41,13 @@ let isRedirecting401 = false;
 axios.interceptors.response.use(
         (response) => response,
         (error) => {
+                if (error.response && (error.response.status === 428 || error.response.data?.code === 'TELEGRAM_SESSION_REVOKED')) {
+                        if (typeof window !== 'undefined') {
+                                window.dispatchEvent(new CustomEvent('cloudnet:telegram-session-revoked', {
+                                        detail: { message: error.response.data?.message }
+                                }));
+                        }
+                }
                 if (error.response && error.response.status === 401) {
                         if (!isRedirecting401) {
                                 isRedirecting401 = true;
@@ -594,7 +601,12 @@ export default class APIs {
                         .then(res => res.data)
                         .catch(err => {
                             if (axios.isCancel(err)) throw err;
-                            return { status: err.response?.status || 500, message: err.response?.data?.message || err.message };
+                            return {
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                code: err.response?.data?.code,
+                                telegramConnected: err.response?.data?.telegramConnected
+                            };
                         });
         }
 
@@ -614,7 +626,12 @@ export default class APIs {
                             if (axios.isCancel(err)) throw err;
                             const status = err.response?.status || (err.code === 'ECONNABORTED' ? 408 : 500);
                             const serverMsg = typeof err.response?.data === 'object' ? err.response?.data?.message : '';
-                            return { status, message: serverMsg || err.message || `Chunk upload failed (HTTP ${status})` };
+                            return {
+                                status,
+                                message: serverMsg || err.message || `Chunk upload failed (HTTP ${status})`,
+                                code: err.response?.data?.code,
+                                telegramConnected: err.response?.data?.telegramConnected
+                            };
                         });
         }
 
@@ -623,7 +640,12 @@ export default class APIs {
                         .then(res => res.data)
                         .catch(err => {
                             if (axios.isCancel(err)) throw err;
-                            return { status: err.response?.status || 500, message: err.response?.data?.message || err.message };
+                            return {
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                code: err.response?.data?.code,
+                                telegramConnected: err.response?.data?.telegramConnected
+                            };
                         });
         }
 
@@ -666,6 +688,18 @@ export default class APIs {
 
         async getStarred() {
                 return this.safeGet(`cloudnet/star`);
+        }
+
+        async searchAll(query) {
+                return axios.get(`${Config.backendurl}cloudnet/search`, {
+                        params: { q: query }
+                })
+                        .then(res => res.data)
+                        .catch(err => ({
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                data: null
+                        }));
         }
 
         // --- Hidden / Private Vault APIs ---

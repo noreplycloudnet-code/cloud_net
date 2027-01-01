@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useSearchParams, useParams } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams, useParams, useLocation } from 'react-router-dom';
 import { API } from '../../config/Init';
 import {
   Folder as FolderIcon,
@@ -19,6 +19,7 @@ import {
   EyeOff
 } from 'lucide-react';
 import { useVault } from '../../contexts/VaultContext';
+import CloudLoader from '../../components/Common/CloudLoader';
 import Breadcrumbs from '../../components/Drive/Breadcrumbs';
 import NewActionMenu from '../../components/Drive/NewActionMenu';
 import FolderContextMenu from '../../components/Drive/FolderContextMenu';
@@ -37,7 +38,9 @@ import {
 
 const Folders = () => {
   const { folderId: routeFolderId } = useParams();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const lastPreviewNonceRef = useRef(null);
 
   // Read folderId from route param, URL search query (?folderId=...), or sessionStorage on refresh
   const getInitialFolderId = () => {
@@ -89,6 +92,7 @@ const Folders = () => {
   // Selection & Previews
   const [selectedItems, setSelectedItems] = useState([]); // [{ item, isFile }]
   const [previewFile, setPreviewFile] = useState(null);
+  const [downloading, setDownloading] = useState(false);
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -172,6 +176,18 @@ const Folders = () => {
     fetchData(currentFolderId);
     setSelectedItems([]); // Clear selection when changing directories
   }, [currentFolderId]);
+
+  // Open file automatically when navigated from global search
+  useEffect(() => {
+    const targetFileId = location.state?.previewFileId;
+    const nonce = location.state?.previewNonce;
+    if (!targetFileId || loading || lastPreviewNonceRef.current === nonce) return;
+    const found = files.find(f => f._id === targetFileId);
+    if (found) {
+      lastPreviewNonceRef.current = nonce;
+      setPreviewFile(found);
+    }
+  }, [location.state, files, loading]);
 
   const handleNavigate = (id) => {
     const targetId = id || null;
@@ -267,25 +283,30 @@ const Folders = () => {
   };
 
   const handleDownloadItems = async (items) => {
-    for (const p of items) {
-      try {
-        const res = p.isFile ? await API.downloadFile(p.item._id) : await API.downloadFolder(p.item._id);
-        if (res && res.data) {
-          const url = window.URL.createObjectURL(new Blob([res.data]));
-          const link = document.createElement('a');
-          link.href = url;
-          link.setAttribute('download', p.isFile ? p.item.name : `${p.item.name}.zip`);
-          document.body.appendChild(link);
-          link.click();
-          link.parentNode.removeChild(link);
-        } else {
-          showAlert("Download Failed", `Failed to download ${p.item.name}`);
+    setDownloading(true);
+    try {
+      for (const p of items) {
+        try {
+          const res = p.isFile ? await API.downloadFile(p.item._id) : await API.downloadFolder(p.item._id);
+          if (res && res.data) {
+            const url = window.URL.createObjectURL(new Blob([res.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', p.isFile ? p.item.name : `${p.item.name}.zip`);
+            document.body.appendChild(link);
+            link.click();
+            link.parentNode.removeChild(link);
+          } else {
+            showAlert("Download Failed", `Failed to download ${p.item.name}`);
+          }
+        } catch (error) {
+          console.error("Failed to download", error);
         }
-      } catch (error) {
-        console.error("Failed to download", error);
       }
+      setSelectedItems([]);
+    } finally {
+      setDownloading(false);
     }
-    setSelectedItems([]);
   };
 
   const handleStarItem = async (item, isFile = false) => {
@@ -412,6 +433,8 @@ const Folders = () => {
   return (
     <div className="p-1 sm:p-0 h-full flex flex-col bg-transparent relative w-full">
 
+      {downloading && <CloudLoader fullscreen size="lg" />}
+
       <MessageBox
         isOpen={msgBox.isOpen}
         title={msgBox.title}
@@ -461,6 +484,10 @@ const Folders = () => {
           onClose={() => setPreviewFile(null)}
           onNavigate={sortedFiles.length > 1 ? navigatePreview : null}
           onDownload={(f) => handleDownloadItems([{ item: f, isFile: true }])}
+          onStarChange={(f, nextVal) => {
+            setFiles(prev => prev.map(item => item._id === f._id ? { ...item, isStarred: nextVal } : item));
+            setPreviewFile(prev => prev && prev._id === f._id ? { ...prev, isStarred: nextVal } : prev);
+          }}
         />
       )}
 
@@ -512,7 +539,9 @@ const Folders = () => {
 
       <div className="flex-1">
         {loading ? (
-          <div className="flex items-center justify-center h-64 text-slate-500">Loading items...</div>
+          <div className="flex items-center justify-center h-64">
+            <CloudLoader size="lg" />
+          </div>
         ) : folders.length === 0 && files.length === 0 ? (
           <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-8 sm:p-12 flex flex-col items-center justify-center transition-colors shadow-sm text-center">
             <div className="text-slate-300 dark:text-slate-600 mb-4">

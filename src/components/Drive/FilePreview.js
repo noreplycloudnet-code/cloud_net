@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Config } from '../../config/Init';
+import React, { useState, useEffect, useRef } from 'react';
+import { API, Config } from '../../config/Init';
 import {
   File as FileIcon,
   FileText,
@@ -15,10 +15,14 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   AlertCircle,
-  ExternalLink
+  ExternalLink,
+  Star,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw
 } from 'lucide-react';
+import CloudLoader from '../Common/CloudLoader';
 
 export const formatBytes = (bytes) => {
   if (!bytes || bytes === 0) return '0 B';
@@ -343,12 +347,52 @@ export const FileRowIcon = ({ file, vaultToken = null }) => {
 /**
  * Full file preview modal for double-click
  */
-export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, vaultToken = null }) => {
+export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStarChange, vaultToken = null }) => {
   const [imgLoading, setImgLoading] = useState(true);
   const [imgError, setImgError] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(true);
+  const [isStarred, setIsStarred] = useState(Boolean(file?.isStarred));
+  const [starBusy, setStarBusy] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
 
   const fileId = file?._id || file?.id;
+  const meta = getFileMeta(file);
+  const canToggleStar = Boolean(fileId) && file?.isHidden !== 1 && !vaultToken && !file?.shareId;
+
+  const handleZoomIn = () => setZoom(z => Math.min(4, Number((z + 0.25).toFixed(2))));
+  const handleZoomOut = () => {
+    setZoom(z => {
+      const next = Math.max(0.5, Number((z - 0.25).toFixed(2)));
+      if (next <= 1) setPan({ x: 0, y: 0 });
+      return next;
+    });
+  };
+  const handleResetZoom = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const handleToggleStar = async (e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    if (!canToggleStar || starBusy) return;
+    const nextVal = isStarred ? 0 : 1;
+    setStarBusy(true);
+    setIsStarred(Boolean(nextVal));
+    try {
+      const res = await API.toggleStar(fileId, 'file', nextVal);
+      if (res?.status === 200) {
+        if (onStarChange) onStarChange(file, nextVal);
+      } else {
+        setIsStarred(!nextVal);
+      }
+    } catch {
+      setIsStarred(!nextVal);
+    } finally {
+      setStarBusy(false);
+    }
+  };
 
   const handleDownload = (fileToDownload) => {
     const f = fileToDownload || file;
@@ -370,6 +414,9 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, vaultT
     setImgLoading(true);
     setImgError(false);
     setPdfLoading(true);
+    setIsStarred(Boolean(file?.isStarred));
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
 
     // Browsers (Chromium/Edge) do not reliably trigger DOM onLoad on <iframe> when rendering application/pdf
     // Auto-dismiss loading indicator after short delay so the PDF viewer is immediately visible & interactive
@@ -378,7 +425,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, vaultT
     }, 450);
 
     return () => clearTimeout(pdfTimer);
-  }, [fileId]);
+  }, [fileId, file?.isStarred]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -395,6 +442,18 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, vaultT
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         onNavigate?.(1);
+      } else if ((e.key === '+' || e.key === '=') && meta.canNativeImage) {
+        e.preventDefault();
+        handleZoomIn();
+      } else if ((e.key === '-' || e.key === '_') && meta.canNativeImage) {
+        e.preventDefault();
+        handleZoomOut();
+      } else if (e.key === '0' && meta.canNativeImage) {
+        e.preventDefault();
+        handleResetZoom();
+      } else if ((e.key === 's' || e.key === 'S') && canToggleStar) {
+        e.preventDefault();
+        handleToggleStar();
       } else if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         if (file?.canDownload !== false && onDownload !== false && onDownload !== null) {
@@ -406,46 +465,131 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, vaultT
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, onNavigate, onDownload, file]);
+  }, [onClose, onNavigate, onDownload, file, meta.canNativeImage, isStarred, canToggleStar]);
 
   if (!file) return null;
 
-  const meta = getFileMeta(file);
   const viewUrl = fileId ? `${Config.backendurl}cloudnet/files/view/${fileId}${vaultToken ? `?vaultToken=${encodeURIComponent(vaultToken)}` : ''}` : '';
   const IconComponent = meta.Icon;
+
+  const handleImageWheel = (e) => {
+    e.stopPropagation();
+    if (e.deltaY < 0) handleZoomIn();
+    else handleZoomOut();
+  };
+
+  const handlePointerDown = (e) => {
+    if (zoom <= 1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: pan.x,
+      origY: pan.y
+    };
+  };
+
+  const handlePointerMove = (e) => {
+    if (!dragRef.current.active) return;
+    setPan({
+      x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
+      y: dragRef.current.origY + (e.clientY - dragRef.current.startY)
+    });
+  };
+
+  const handlePointerUp = () => {
+    dragRef.current.active = false;
+  };
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 bg-black/90 backdrop-blur-md z-[70] flex items-center justify-center p-4 md:p-8 animate-in fade-in duration-200 cursor-pointer select-none"
+      onMouseMove={handlePointerMove}
+      onMouseUp={handlePointerUp}
+      onMouseLeave={handlePointerUp}
+      className="fixed inset-0 bg-black/92 backdrop-blur-md z-[70] flex flex-col items-center justify-center pt-16 pb-10 px-4 md:px-10 animate-in fade-in duration-200 cursor-pointer select-none"
     >
       {/* Top action bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="absolute top-3 sm:top-5 inset-x-3 sm:inset-x-5 flex items-center justify-between z-50 cursor-default"
+        className="absolute top-3 sm:top-4 inset-x-3 sm:inset-x-5 flex items-center justify-between gap-2 z-50 cursor-default"
       >
-        <div className="flex items-center gap-2 sm:gap-3 bg-black/60 backdrop-blur-md px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border border-white/10 text-white max-w-[62vw] sm:max-w-md truncate shadow-lg">
+        <div className="flex items-center gap-2 sm:gap-3 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border border-white/10 text-white max-w-[48vw] sm:max-w-md truncate shadow-lg">
           <IconComponent className={`w-4 h-4 sm:w-5 sm:h-5 ${meta.iconColor} flex-shrink-0`} />
           <span className="text-xs sm:text-sm font-medium truncate">{file.name}</span>
-          <span className="text-[11px] sm:text-xs text-slate-400 flex-shrink-0">({formatBytes(file.size)})</span>
+          <span className="hidden sm:inline text-xs text-slate-400 flex-shrink-0">({formatBytes(file.size)})</span>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-900/70 backdrop-blur-md p-1 rounded-full border border-white/10 shadow-lg">
+          {meta.canNativeImage && !imgError && (
+            <>
+              <button
+                onClick={handleZoomOut}
+                disabled={zoom <= 0.5}
+                className="p-1.5 sm:p-2 rounded-full hover:bg-white/15 text-white/85 hover:text-white disabled:opacity-40 transition-all cursor-pointer"
+                title="Zoom Out (-)"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <button
+                onClick={handleResetZoom}
+                className="px-2 py-1 text-[11px] font-semibold text-white/90 hover:text-white tabular-nums rounded-full hover:bg-white/10 transition-colors cursor-pointer min-w-[46px]"
+                title="Reset Zoom (0)"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                onClick={handleZoomIn}
+                disabled={zoom >= 4}
+                className="p-1.5 sm:p-2 rounded-full hover:bg-white/15 text-white/85 hover:text-white disabled:opacity-40 transition-all cursor-pointer"
+                title="Zoom In (+)"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              {zoom !== 1 && (
+                <button
+                  onClick={handleResetZoom}
+                  className="p-1.5 sm:p-2 rounded-full hover:bg-white/15 text-white/85 hover:text-white transition-all cursor-pointer"
+                  title="Reset View"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <div className="w-px h-5 bg-white/15 mx-0.5" />
+            </>
+          )}
+
+          {canToggleStar && (
+            <button
+              onClick={handleToggleStar}
+              disabled={starBusy}
+              className={`p-1.5 sm:p-2 rounded-full hover:bg-white/15 transition-all cursor-pointer ${
+                isStarred ? 'text-amber-400' : 'text-white/80 hover:text-amber-300'
+              }`}
+              title={isStarred ? 'Remove from Starred (S)' : 'Add to Starred (S)'}
+            >
+              <Star className={`w-4 h-4 ${isStarred ? 'fill-amber-400' : ''}`} />
+            </button>
+          )}
+
           {file?.canDownload !== false && onDownload !== false && onDownload !== null && (
             <button
               onClick={() => handleDownload(file)}
-              className="p-2 sm:p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition-all shadow-lg cursor-pointer"
+              className="p-1.5 sm:p-2 rounded-full hover:bg-white/15 text-white/85 hover:text-white transition-all cursor-pointer"
               title="Download (D)"
             >
-              <Download className="w-4 h-4 sm:w-5 sm:h-5" />
+              <Download className="w-4 h-4" />
             </button>
           )}
+
           <button
             onClick={onClose}
-            className="p-2 sm:p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition-all shadow-lg cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-full hover:bg-rose-500/30 text-white/85 hover:text-white transition-all cursor-pointer"
             title="Close (Esc)"
           >
-            <X className="w-4 h-4 sm:w-5 sm:h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -455,41 +599,51 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, vaultT
         <>
           <button
             onClick={(e) => { e.stopPropagation(); onNavigate(-1); }}
-            className="absolute left-2 sm:left-4 md:left-8 p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white transition-all z-50 shadow-lg cursor-pointer"
+            className="absolute left-2 sm:left-4 md:left-6 top-1/2 -translate-y-1/2 p-2 sm:p-3 rounded-full bg-slate-900/70 hover:bg-white/20 border border-white/10 text-white/80 hover:text-white transition-all z-50 shadow-lg cursor-pointer"
             title="Previous (Left Arrow)"
           >
-            <ChevronLeft className="w-5 h-5 sm:w-7 sm:h-7" />
+            <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); onNavigate(1); }}
-            className="absolute right-2 sm:right-4 md:right-8 p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white transition-all z-50 shadow-lg cursor-pointer"
+            className="absolute right-2 sm:right-4 md:right-6 top-1/2 -translate-y-1/2 p-2 sm:p-3 rounded-full bg-slate-900/70 hover:bg-white/20 border border-white/10 text-white/80 hover:text-white transition-all z-50 shadow-lg cursor-pointer"
             title="Next (Right Arrow)"
           >
-            <ChevronRight className="w-5 h-5 sm:w-7 sm:h-7" />
+            <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
         </>
       )}
 
       {/* Preview Content */}
-      <div className="max-w-5xl w-full max-h-[82vh] flex items-center justify-center animate-in zoom-in-95 duration-200">
+      <div className="max-w-6xl w-full flex-1 min-h-0 flex items-center justify-center animate-in zoom-in-95 duration-200 overflow-hidden">
         {meta.canNativeImage ? (
-          <div className="relative max-w-full max-h-[80vh] flex items-center justify-center">
+          <div
+            onWheel={handleImageWheel}
+            onClick={(e) => e.stopPropagation()}
+            className={`relative w-full h-full flex items-center justify-center overflow-hidden ${zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}
+          >
             {imgLoading && !imgError && (
               <div className="flex flex-col items-center justify-center p-8 bg-slate-900/90 rounded-2xl border border-slate-800 text-slate-300 gap-3 shadow-2xl backdrop-blur-md">
-                <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
-                <span className="text-sm font-medium">Loading image preview...</span>
+                <CloudLoader size="md" text="Loading image preview..." />
               </div>
             )}
             {!imgError ? (
               <img
                 src={viewUrl}
                 alt={file.name}
+                draggable={false}
+                onMouseDown={handlePointerDown}
+                onDoubleClick={() => (zoom === 1 ? setZoom(2) : handleResetZoom())}
                 onLoad={() => setImgLoading(false)}
                 onError={() => {
                   setImgLoading(false);
                   setImgError(true);
                 }}
-                className={`max-w-full max-h-[80vh] object-contain rounded-xl shadow-2xl transition-all duration-300 ${imgLoading ? 'opacity-0 scale-95' : 'opacity-100 scale-100'}`}
+                style={{
+                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                  transformOrigin: 'center center'
+                }}
+                className={`max-w-full max-h-full object-contain rounded-xl shadow-2xl transition-transform ${dragRef.current.active ? 'duration-0' : 'duration-150'} ${imgLoading ? 'opacity-0' : 'opacity-100'}`}
               />
             ) : (
               <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl flex flex-col items-center max-w-md w-full shadow-2xl text-center">
@@ -571,8 +725,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, vaultT
             <div className="relative flex-1 w-full h-full bg-slate-950 overflow-hidden">
               {pdfLoading && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/90 backdrop-blur-xs z-10 gap-3 pointer-events-none transition-opacity duration-300">
-                  <Loader2 className="w-8 h-8 animate-spin text-red-500" />
-                  <span className="text-sm font-medium text-slate-200">Loading PDF document...</span>
+                  <CloudLoader size="md" text="Loading PDF document..." />
                 </div>
               )}
               <object
@@ -613,6 +766,15 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, vaultT
             </button>
           </div>
         )}
+      </div>
+
+      {/* Subtle bottom shortcut hint bar */}
+      <div className="hidden sm:flex items-center gap-3 text-[11px] text-slate-400 mt-3 pointer-events-none">
+        {onNavigate && <span>← → Navigate</span>}
+        {meta.canNativeImage && <span>+/− Zoom · Double-click</span>}
+        {canToggleStar && <span>S Star</span>}
+        {file?.canDownload !== false && onDownload !== false && onDownload !== null && <span>D Download</span>}
+        <span>Esc Close</span>
       </div>
     </div>
   );

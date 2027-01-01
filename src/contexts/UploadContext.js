@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { API } from '../config/Init';
 import axios from 'axios';
-import { FileUp, FolderUp, X, Check, AlertCircle, ChevronDown, ChevronUp, Loader2, RotateCcw, Ban } from 'lucide-react';
+import { FileUp, FolderUp, X, Check, AlertCircle, ChevronDown, ChevronUp, RotateCcw, Ban } from 'lucide-react';
+import CloudLoader from '../components/Common/CloudLoader';
 import { getSocket } from '../services/socket';
 
 const formatBytes = (bytes) => {
@@ -25,7 +26,7 @@ const formatEta = (seconds) => {
 const CHUNK_MAX_RETRIES = 4; // Enough backoff to ride out brief restarts/502s without stalling for 10+ minutes
 const CHUNK_CONCURRENCY = 3; // 3 × 2 MB = 6 MB peak in flight; overlaps browser→server and server→Telegram pipes
 const MAX_CONCURRENT_FILES = 1; // Queue multiple files so parallel chunks don't flood RAM/bandwidth and trigger 413
-const NON_RETRYABLE_CHUNK_STATUSES = new Set([400, 401, 403, 404, 413, 415, 422]);
+const NON_RETRYABLE_CHUNK_STATUSES = new Set([400, 401, 403, 404, 413, 415, 422, 428]);
 const SPEED_WINDOW_MS = 5000;
 
 const UploadContext = createContext();
@@ -510,7 +511,7 @@ export const UploadProvider = ({ children }) => {
           
           <div className="bg-slate-900 text-white px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => setIsWidgetMinimized(!isWidgetMinimized)}>
             <div className="flex items-center gap-2">
-              {activeCount > 0 && <Loader2 size={16} className="animate-spin text-sky-400" />}
+              {activeCount > 0 && <CloudLoader size="xs" />}
               <h3 className="font-semibold text-sm">
                 {activeCount > 0
                   ? `Uploading to Telegram (${uploadingCount}${pendingCount > 0 ? `, ${pendingCount} queued` : ''})`

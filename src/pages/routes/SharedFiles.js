@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams, useParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { 
   Users, 
   Folder as FolderIcon, 
@@ -13,9 +13,9 @@ import {
   Search, 
   User, 
   Trash2, 
-  Loader2,
   Upload
 } from 'lucide-react';
+import CloudLoader from '../../components/Common/CloudLoader';
 import { API } from '../../config/Init';
 import { 
   FileThumbnail, 
@@ -31,7 +31,9 @@ const SharedFiles = () => {
   const { folderId: paramFolderId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const fileInputRef = useRef(null);
+  const lastPreviewNonceRef = useRef(null);
   const { uploadFiles } = useUpload();
 
   const routeFolderId = paramFolderId || searchParams.get('folderId') || null;
@@ -138,6 +140,18 @@ const SharedFiles = () => {
   useEffect(() => {
     fetchSharedData();
   }, [fetchSharedData]);
+
+  // Open shared file automatically when navigated from global search
+  useEffect(() => {
+    const targetFileId = location.state?.previewFileId;
+    const nonce = location.state?.previewNonce;
+    if (!targetFileId || loading || lastPreviewNonceRef.current === nonce) return;
+    const found = files.find(f => f._id === targetFileId);
+    if (found) {
+      lastPreviewNonceRef.current = nonce;
+      setPreviewFile(found);
+    }
+  }, [location.state, files, loading]);
 
   const handleNavigate = (folderId) => {
     if (folderId) {
@@ -411,8 +425,7 @@ const SharedFiles = () => {
       <div className="flex-1">
         {loading ? (
           <div className="flex flex-col items-center justify-center h-64 gap-3 text-slate-400">
-            <Loader2 className="w-8 h-8 animate-spin text-primary-500" />
-            <span className="text-sm font-medium">Loading shared items...</span>
+            <CloudLoader size="md" text="Loading shared items..." />
           </div>
         ) : folders.length === 0 && files.length === 0 ? (
           /* Empty State */

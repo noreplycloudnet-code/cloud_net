@@ -8,9 +8,9 @@ import {
   Trash2,
   LayoutGrid,
   List,
-  Loader2,
   ShieldCheck
 } from 'lucide-react';
+import CloudLoader from '../../components/Common/CloudLoader';
 import { API } from '../../config/Init';
 import { useVault } from '../../contexts/VaultContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -223,8 +223,7 @@ const PrivateVault = () => {
         <div className="flex-1">
           {loading ? (
             <div className="flex flex-col items-center justify-center h-64 gap-3 text-slate-400">
-              <Loader2 className="w-8 h-8 animate-spin text-primary-500" />
-              <span className="text-sm font-medium">Loading hidden files...</span>
+              <CloudLoader size="md" text="Loading hidden files..." />
             </div>
           ) : files.length === 0 ? (
             <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-12 flex flex-col items-center justify-center text-center">

@@ -6,6 +6,7 @@ import ShareModal from '../../components/Drive/ShareModal';
 import MessageBox from '../../components/Common/MessageBox';
 import { FileThumbnail, FilePreviewModal, getFileMeta, formatBytes } from '../../components/Drive/FilePreview';
 import { useVault } from '../../contexts/VaultContext';
+import CloudLoader from '../../components/Common/CloudLoader';
 
 const Starred = () => {
   const [folders, setFolders] = useState([]);
@@ -185,7 +186,9 @@ const Starred = () => {
 
       <div className="flex-1">
         {loading ? (
-          <div className="flex items-center justify-center h-64 text-slate-500">Loading starred items...</div>
+          <div className="flex items-center justify-center h-64">
+            <CloudLoader size="md" text="Loading starred items..." />
+          </div>
         ) : folders.length === 0 && files.length === 0 ? (
           <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-12 flex flex-col items-center justify-center transition-colors shadow-sm h-full">
             <div className="text-amber-400 mb-4 opacity-50">
@@ -313,6 +316,12 @@ const Starred = () => {
           onClose={() => setPreviewFile(null)}
           onNavigate={files.length > 1 ? navigatePreview : null}
           onDownload={(f) => handleDownloadItem(f, true)}
+          onStarChange={(f, nextVal) => {
+            if (!nextVal) {
+              setFiles(prev => prev.filter(item => item._id !== f._id));
+            }
+            setPreviewFile(prev => prev && prev._id === f._id ? { ...prev, isStarred: nextVal } : prev);
+          }}
         />
       )}
 

@@ -55,7 +55,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
     loadMenus();
   }, []);
 
-  const isOpen = isPinned || isHovered;
+  const isOpen = isPinned || isHovered || mobileOpen;
 
   const renderIcon = (iconName) => {
     const IconComponent = Icons[iconName] || Icons.Circle;
@@ -99,13 +99,23 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
           )}
         </div>
         {isOpen && (
-          <button
-            onClick={() => setIsPinned(!isPinned)}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-            title={isPinned ? "Unpin sidebar" : "Pin sidebar"}
-          >
-            {isPinned ? <Icons.CircleDot size={18} /> : <Icons.Circle size={18} />}
-          </button>
+          <>
+            <button
+              onClick={() => setIsPinned(!isPinned)}
+              className="hidden lg:inline-flex text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+              title={isPinned ? "Unpin sidebar" : "Pin sidebar"}
+            >
+              {isPinned ? <Icons.CircleDot size={18} /> : <Icons.Circle size={18} />}
+            </button>
+            <button
+              onClick={() => setMobileOpen(false)}
+              className="lg:hidden p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+              title="Close menu"
+              aria-label="Close menu"
+            >
+              <Icons.X size={20} />
+            </button>
+          </>
         )}
       </div>
 

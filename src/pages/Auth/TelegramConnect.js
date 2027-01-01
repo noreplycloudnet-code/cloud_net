@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useDispatch } from 'react-redux';
 import { setTelegramStatus } from '../../store/authSlice';
 import { API } from '../../config/Init';
 import { useToast } from '../../contexts/ToastContext';
-import { Send, ShieldCheck, X, Loader2, KeyRound } from 'lucide-react';
+import { Send, ShieldCheck, X, KeyRound } from 'lucide-react';
+import CloudLoader from '../../components/Common/CloudLoader';
 
 const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' }) => {
   const clean10Digits = (val) => {
@@ -19,10 +20,22 @@ const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' 
 
   const [step, setStep] = useState(1); 
   const [phone, setPhone] = useState(() => clean10Digits(initialPhone));
-  const [code, setCode] = useState('');
+  const [otpLength, setOtpLength] = useState(6);
+  const [hasExactOtpLength, setHasExactOtpLength] = useState(false);
+  const [otpArray, setOtpArray] = useState(Array(6).fill(''));
+  const inputRefs = useRef([]);
   const [password, setPassword] = useState('');
   const [phoneCodeHash, setPhoneCodeHash] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (step === 2) {
+      const timer = setTimeout(() => {
+        inputRefs.current[0]?.focus();
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [step]);
   
   const dispatch = useDispatch();
   const { addToast } = useToast();
@@ -51,6 +64,12 @@ const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' 
         type: 'connect'
       });
       if (res.status === 200 && res.data?.phoneCodeHash) {
+        const receivedLength = Number(res.data.codeLength);
+        const validLength = Number.isInteger(receivedLength) && receivedLength > 0;
+        const nextLength = validLength ? receivedLength : 6;
+        setOtpLength(nextLength);
+        setHasExactOtpLength(validLength);
+        setOtpArray(Array(nextLength).fill(''));
         setPhoneCodeHash(res.data.phoneCodeHash);
         setStep(2);
         addToast({ message: 'OTP sent to your Telegram app!', type: 'success' });
@@ -65,10 +84,12 @@ const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' 
     }
   };
 
-  const handleVerifyCode = async (e) => {
+  const handleVerifyCode = async (e, directOtpCode = null) => {
     if (e) e.preventDefault();
-    if (!code) {
-      addToast({ message: 'Please enter the code from Telegram.', type: 'error' });
+    const otpCode = directOtpCode || otpArray.join('');
+    const minRequiredLength = hasExactOtpLength ? otpLength : 5;
+    if (step === 2 && otpCode.length < minRequiredLength) {
+      addToast({ message: 'Please enter the complete verification code.', type: 'error' });
       return;
     }
     setLoading(true);
@@ -76,7 +97,7 @@ const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' 
       const res = await API.verifyTelegramCode({
         phoneNumber: `+91${clean10Digits(phone)}`,
         phoneCodeHash,
-        code,
+        code: otpCode,
         password,
         type: 'connect'
       });
@@ -99,6 +120,47 @@ const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' 
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleOtpChange = (index, value) => {
+    const newOtp = [...otpArray];
+    const val = value.replace(/[^0-9]/g, '').slice(-1);
+    if (val) {
+      newOtp[index] = val;
+      setOtpArray(newOtp);
+      if (index < otpLength - 1) {
+        inputRefs.current[index + 1]?.focus();
+      } else if (newOtp.every(d => d !== '')) {
+        handleVerifyCode(null, newOtp.join(''));
+      }
+    } else {
+      newOtp[index] = '';
+      setOtpArray(newOtp);
+    }
+  };
+
+  const handleOtpKeyDown = (index, e) => {
+    if (e.key === 'Backspace' && !otpArray[index] && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e) => {
+    e.preventDefault();
+    const pastedData = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, otpLength);
+    if (pastedData) {
+      const newOtp = Array(otpLength).fill('');
+      pastedData.split('').forEach((char, i) => {
+        newOtp[i] = char;
+      });
+      setOtpArray(newOtp);
+      const focusIndex = Math.min(pastedData.length, otpLength - 1);
+      inputRefs.current[focusIndex]?.focus();
+
+      if (newOtp.every(d => d !== '')) {
+        handleVerifyCode(null, newOtp.join(''));
+      }
     }
   };
 
@@ -157,32 +219,40 @@ const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' 
             disabled={loading || phone.length < 10} 
             className="w-full bg-sky-500 hover:bg-sky-600 disabled:opacity-50 disabled:hover:bg-sky-500 text-white font-medium py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 text-sm shadow-md shadow-sky-500/20 cursor-pointer"
           >
-            {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={16} />}
+            {loading ? <CloudLoader size="xs" /> : <Send size={16} />}
             {loading ? 'Sending OTP...' : 'Send OTP to Telegram'}
           </button>
         </form>
       )}
 
       {step === 2 && (
-        <form onSubmit={handleVerifyCode} className="space-y-4">
+        <form onSubmit={(e) => handleVerifyCode(e, null)} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Telegram Verification Code</label>
-            <input 
-              type="text" 
-              className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-center text-lg tracking-widest font-semibold focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none transition-all" 
-              value={code} 
-              onChange={e => setCode(e.target.value)} 
-              required 
-              placeholder="12345" 
-              maxLength={6}
-              autoFocus
-            />
+            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-2">Telegram Verification Code</label>
+            <div className="flex justify-center gap-2 py-2" onPaste={handleOtpPaste}>
+              {otpArray.map((digit, index) => (
+                <input
+                  key={index}
+                  ref={(el) => (inputRefs.current[index] = el)}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={1}
+                  className="flex-1 min-w-0 max-w-12 h-12 sm:h-14 text-center text-xl font-bold bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-slate-900 dark:text-white outline-none transition-all"
+                  value={digit}
+                  onChange={(e) => handleOtpChange(index, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                />
+              ))}
+            </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Enter the verification code sent to your Telegram app on +91 {clean10Digits(phone)}.</p>
           </div>
           <div className="flex gap-2">
             <button 
               type="button"
-              onClick={() => setStep(1)}
+              onClick={() => {
+                setOtpArray(Array(otpLength).fill(''));
+                setStep(1);
+              }}
               className="w-1/3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-sm font-medium py-2.5 rounded-xl transition-colors"
             >
               Back
@@ -192,7 +262,7 @@ const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' 
               disabled={loading} 
               className="w-2/3 bg-sky-500 hover:bg-sky-600 text-white font-medium py-2.5 rounded-xl disabled:opacity-50 transition-colors flex items-center justify-center gap-2 text-sm shadow-md shadow-sky-500/20"
             >
-              {loading ? <Loader2 size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
+              {loading ? <CloudLoader size="xs" /> : <ShieldCheck size={18} />}
               {loading ? 'Verifying...' : 'Verify & Connect'}
             </button>
           </div>
@@ -218,7 +288,7 @@ const TelegramConnect = ({ isOpen = true, onClose, onSuccess, initialPhone = '' 
             disabled={loading} 
             className="w-full bg-sky-500 hover:bg-sky-600 text-white font-medium py-2.5 rounded-xl disabled:opacity-50 transition-colors flex items-center justify-center gap-2 text-sm shadow-md shadow-sky-500/20"
           >
-            {loading ? <Loader2 size={18} className="animate-spin" /> : <KeyRound size={18} />}
+            {loading ? <CloudLoader size="xs" /> : <KeyRound size={18} />}
             {loading ? 'Verifying...' : 'Submit Password & Connect'}
           </button>
         </form>

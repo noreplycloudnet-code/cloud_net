@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Monitor, LogOut, Loader2, Send, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Smartphone, Monitor, LogOut, Send, CheckCircle2, AlertTriangle } from 'lucide-react';
+import CloudLoader from '../../components/Common/CloudLoader';
 import { API, Method } from '../../config/Init';
 import { useToast } from '../../contexts/ToastContext';
 import TelegramConnect from '../Auth/TelegramConnect';
@@ -186,8 +187,8 @@ const Settings = () => {
 
             <div className="space-y-3">
               {loading ? (
-                <div className="flex justify-center py-4">
-                  <Loader2 className="animate-spin text-primary-500" size={24} />
+                <div className="flex justify-center py-6">
+                  <CloudLoader size="md" />
                 </div>
               ) : sessions.length === 0 ? (
                 <div className="text-sm text-slate-500 text-center py-4">No active sessions found.</div>
@@ -225,7 +226,7 @@ const Settings = () => {
                           className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg transition-colors flex items-center gap-2 text-sm font-medium disabled:opacity-50"
                         >
                           {revoking === session._id ? (
-                            <Loader2 className="animate-spin" size={18} />
+                            <CloudLoader size="xs" />
                           ) : (
                             <>
                               <LogOut size={18} />

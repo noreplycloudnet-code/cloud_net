@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { Lock, KeyRound, Eye, EyeOff, X, Loader2 } from 'lucide-react';
+import { Lock, KeyRound, Eye, EyeOff, X } from 'lucide-react';
+import CloudLoader from '../components/Common/CloudLoader';
 import { API, Method } from '../config/Init';
 import { useToast } from './ToastContext';
 
@@ -392,7 +393,7 @@ export const VaultProvider = ({ children }) => {
                   disabled={submitting}
                   className="px-4 py-2 rounded-xl text-sm font-semibold bg-primary-600 hover:bg-primary-700 text-white transition-colors disabled:opacity-50 inline-flex items-center gap-2"
                 >
-                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {submitting && <CloudLoader size="xs" />}
                   {modalMode === 'setup'
                     ? 'Set & Open'
                     : modalMode === 'change'

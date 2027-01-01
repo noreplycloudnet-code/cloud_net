@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { API } from '../../config/Init';
-import { Folder as FolderIcon, Trash2, RefreshCcw, MoreVertical, Image, FileText, Film, Music, Loader2 } from 'lucide-react';
+import { Folder as FolderIcon, Trash2, RefreshCcw, MoreVertical, Image, FileText, Film, Music } from 'lucide-react';
+import CloudLoader from '../../components/Common/CloudLoader';
 import MessageBox from '../../components/Common/MessageBox';
 
 const TrashContextMenu = ({ item, onRecover, onPermanentDelete }) => {
@@ -257,7 +258,7 @@ const Trash = () => {
             disabled={emptying}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-sm font-semibold transition-colors disabled:opacity-50 shrink-0"
           >
-            {emptying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+            {emptying ? <CloudLoader size="xs" /> : <Trash2 className="w-4 h-4" />}
             <span>{emptying ? 'Emptying...' : 'Empty Bin'}</span>
           </button>
         )}
@@ -265,7 +266,9 @@ const Trash = () => {
       
       <div className="flex-1">
         {loading ? (
-          <div className="flex items-center justify-center h-64 text-slate-500">Loading bin...</div>
+          <div className="flex items-center justify-center h-64">
+            <CloudLoader size="md" text="Loading bin..." />
+          </div>
         ) : items.length === 0 ? (
           <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-12 flex flex-col items-center justify-center transition-colors shadow-sm h-full">
             <div className="text-slate-300 dark:text-slate-600 mb-4">

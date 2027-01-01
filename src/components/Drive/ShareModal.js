@@ -4,12 +4,12 @@ import {
   UserPlus, 
   Link2, 
   Check, 
-  Loader2, 
   Trash2, 
   Folder as FolderIcon,
   Shield,
   ChevronDown
 } from 'lucide-react';
+import CloudLoader from '../Common/CloudLoader';
 import { API } from '../../config/Init';
 import { getFileMeta, formatBytes } from './FilePreview';
 
@@ -291,7 +291,7 @@ const ShareModal = ({
               >
                 {sharing ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <CloudLoader size="xs" />
                     <span>Sharing...</span>
                   </>
                 ) : (
@@ -357,7 +357,7 @@ const ShareModal = ({
               {/* Shared users */}
               {loadingShares ? (
                 <div className="flex items-center justify-center py-4 text-xs text-slate-500 gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-primary-500" />
+                  <CloudLoader size="sm" />
                   <span>Loading shared users...</span>
                 </div>
               ) : shares.length === 0 ? (
@@ -397,7 +397,7 @@ const ShareModal = ({
                         title="Revoke access"
                       >
                         {removingShareId === s.shareId ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <CloudLoader size="xs" />
                         ) : (
                           <Trash2 className="w-3.5 h-3.5" />
                         )}
