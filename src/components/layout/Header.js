@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { toggleTheme } from '../../store/themeSlice';
 import { logout } from '../../store/authSlice';
 import { useNavigate } from 'react-router-dom';
-import { API } from '../../config/Init';
+import { API, Method } from '../../config/Init';
 import { useVault } from '../../contexts/VaultContext';
 
 const Header = ({ toggleSidebar }) => {
@@ -35,6 +35,25 @@ const Header = ({ toggleSidebar }) => {
   const [logoutVisible, setLogoutVisible] = React.useState(false);
   const [isClosing, setIsClosing] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
+  const [userName, setUserName] = React.useState(() => Method.getCurrentUserName());
+
+  React.useEffect(() => {
+    const syncName = () => setUserName(Method.getCurrentUserName());
+    syncName();
+    if (!Method.getCurrentUserName()) {
+      API.getMe()
+        .then((res) => {
+          if (res?.status === 200 && res?.data?.name) {
+            setUserName(res.data.name);
+          }
+        })
+        .catch(() => {});
+    }
+    window.addEventListener('focus', syncName);
+    return () => window.removeEventListener('focus', syncName);
+  }, []);
+
+  const userInitials = Method.getInitials(userName);
 
   const handleLogoutClick = () => {
     setLogoutVisible(true);
@@ -91,8 +110,13 @@ const Header = ({ toggleSidebar }) => {
             }
             setProfileOpen(!profileOpen);
           }}
+          title={userName || undefined}
         >
-          <User size={16} />
+          {userInitials ? (
+            <span className="text-xs font-bold tracking-wide leading-none">{userInitials}</span>
+          ) : (
+            <User size={16} />
+          )}
         </div>
 
         {profileOpen && (

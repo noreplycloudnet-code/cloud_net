@@ -28,13 +28,27 @@ class Methods {
         }
 
         getInitials(name) {
-                if (!name) return "";
-                const parts = name.trim().split(" ");
+                if (!name || typeof name !== "string") return "";
+                const parts = name.trim().split(/\s+/).filter(Boolean);
+                if (parts.length === 0) return "";
                 if (parts.length === 1) {
                         return parts[0][0].toUpperCase();
-                } else {
-                        return (parts[0][0] + parts[1][0]).toUpperCase();
                 }
+                return (parts[0][0] + parts[1][0]).toUpperCase();
+        }
+
+        getCurrentUserName() {
+                for (const key of ["admindata", "authdata"]) {
+                        const raw = this.getCookie(key);
+                        if (!raw) continue;
+                        try {
+                                const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+                                if (parsed?.name && typeof parsed.name === "string" && parsed.name.trim()) {
+                                        return parsed.name.trim();
+                                }
+                        } catch (_) {}
+                }
+                return "";
         }
 
         generateRandomString(length) {
