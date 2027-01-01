@@ -23,7 +23,7 @@ const formatEta = (seconds) => {
 };
 
 const CHUNK_MAX_RETRIES = 4; // Enough backoff to ride out brief restarts/502s without stalling for 10+ minutes
-const CHUNK_CONCURRENCY = 2; // Keeps pipe saturated while keeping peak server RAM low
+const CHUNK_CONCURRENCY = 3; // 3 × 2 MB = 6 MB peak in flight; overlaps browser→server and server→Telegram pipes
 const MAX_CONCURRENT_FILES = 1; // Queue multiple files so parallel chunks don't flood RAM/bandwidth and trigger 413
 const NON_RETRYABLE_CHUNK_STATUSES = new Set([400, 401, 403, 404, 413, 415, 422]);
 const SPEED_WINDOW_MS = 5000;
