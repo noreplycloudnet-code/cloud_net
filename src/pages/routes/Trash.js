@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { API } from '../../config/Init';
-import { Folder as FolderIcon, Trash2, RefreshCcw, MoreVertical, Image, FileText, Film, Music } from 'lucide-react';
+import { Folder as FolderIcon, Trash2, RefreshCcw, MoreVertical, Image, FileText, Film, Music, Loader2 } from 'lucide-react';
 import MessageBox from '../../components/Common/MessageBox';
 
 const TrashContextMenu = ({ item, onRecover, onPermanentDelete }) => {
@@ -123,6 +123,7 @@ const getFileIcon = (mimetype) => {
 const Trash = () => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [emptying, setEmptying] = useState(false);
 
   // MessageBox State
   const [msgBox, setMsgBox] = useState({ isOpen: false, title: '', message: '', type: 'alert', onConfirm: null });
@@ -207,6 +208,30 @@ const Trash = () => {
     );
   };
 
+  const handleEmptyBin = () => {
+    if (items.length === 0 || emptying) return;
+    showConfirm(
+      "Empty Bin?",
+      `Are you sure you want to permanently delete all ${items.length} item${items.length === 1 ? '' : 's'} in the Bin? This cannot be undone.`,
+      async () => {
+        setEmptying(true);
+        try {
+          const res = await API.emptyBin();
+          if (res.status === 200) {
+            fetchTrash();
+          } else {
+            showAlert("Error", res.message || "Failed to empty bin.");
+          }
+        } catch (error) {
+          console.error(error);
+          showAlert("Error", "Failed to empty bin.");
+        } finally {
+          setEmptying(false);
+        }
+      }
+    );
+  };
+
   return (
     <div className="p-6 h-full flex flex-col bg-slate-50 dark:bg-slate-900">
       
@@ -219,22 +244,34 @@ const Trash = () => {
         onCancel={msgBox.onCancel} 
       />
 
-      <div className="mb-6 flex justify-between items-center">
+      <div className="mb-6 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Trash</h1>
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Bin</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Deleted items will be permanently removed after 30 days.</p>
         </div>
+
+        {!loading && items.length > 0 && (
+          <button
+            type="button"
+            onClick={handleEmptyBin}
+            disabled={emptying}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-sm font-semibold transition-colors disabled:opacity-50 shrink-0"
+          >
+            {emptying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+            <span>{emptying ? 'Emptying...' : 'Empty Bin'}</span>
+          </button>
+        )}
       </div>
       
       <div className="flex-1">
         {loading ? (
-          <div className="flex items-center justify-center h-64 text-slate-500">Loading trash...</div>
+          <div className="flex items-center justify-center h-64 text-slate-500">Loading bin...</div>
         ) : items.length === 0 ? (
           <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-12 flex flex-col items-center justify-center transition-colors shadow-sm h-full">
             <div className="text-slate-300 dark:text-slate-600 mb-4">
               <svg className="w-16 h-16" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
             </div>
-            <h3 className="text-lg font-medium text-slate-700 dark:text-slate-300">Trash is Empty</h3>
+            <h3 className="text-lg font-medium text-slate-700 dark:text-slate-300">Bin is Empty</h3>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 text-center max-w-sm">Items you delete will show up here.</p>
           </div>
         ) : (

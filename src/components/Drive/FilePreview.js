@@ -257,7 +257,7 @@ export const DefaultFilePreview = ({ file }) => {
 /**
  * Image thumbnail preview component with skeleton loading & automatic fallback
  */
-export const ImageFilePreview = ({ file }) => {
+export const ImageFilePreview = ({ file, vaultToken = null }) => {
   const meta = getFileMeta(file);
   const [loaded, setLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -267,7 +267,7 @@ export const ImageFilePreview = ({ file }) => {
     return <DefaultFilePreview file={file} />;
   }
 
-  const thumbUrl = `${Config.backendurl}cloudnet/files/view/${file._id}?thumb=1`;
+  const thumbUrl = `${Config.backendurl}cloudnet/files/view/${file._id}?thumb=1${vaultToken ? `&vaultToken=${encodeURIComponent(vaultToken)}` : ''}`;
 
   return (
     <div className="w-full h-full relative overflow-hidden bg-slate-950 flex items-center justify-center">
@@ -301,11 +301,11 @@ export const ImageFilePreview = ({ file }) => {
 /**
  * Main File Thumbnail dispatcher
  */
-export const FileThumbnail = ({ file }) => {
+export const FileThumbnail = ({ file, vaultToken = null }) => {
   const meta = getFileMeta(file);
 
   if (meta.canNativeImage) {
-    return <ImageFilePreview file={file} />;
+    return <ImageFilePreview file={file} vaultToken={vaultToken} />;
   }
 
   return <DefaultFilePreview file={file} />;
@@ -314,13 +314,13 @@ export const FileThumbnail = ({ file }) => {
 /**
  * Compact row icon / thumbnail for List View
  */
-export const FileRowIcon = ({ file }) => {
+export const FileRowIcon = ({ file, vaultToken = null }) => {
   const meta = getFileMeta(file);
   const [hasError, setHasError] = useState(false);
   const IconComponent = meta.Icon;
 
   if (meta.canNativeImage && !hasError) {
-    const thumbUrl = `${Config.backendurl}cloudnet/files/view/${file._id}?thumb=1`;
+    const thumbUrl = `${Config.backendurl}cloudnet/files/view/${file._id}?thumb=1${vaultToken ? `&vaultToken=${encodeURIComponent(vaultToken)}` : ''}`;
     return (
       <div className="w-9 h-9 rounded-xl overflow-hidden bg-slate-900 flex-shrink-0 flex items-center justify-center border border-slate-700/60 shadow-xs ring-1 ring-white/5">
         <img
@@ -343,7 +343,7 @@ export const FileRowIcon = ({ file }) => {
 /**
  * Full file preview modal for double-click
  */
-export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload }) => {
+export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, vaultToken = null }) => {
   const [imgLoading, setImgLoading] = useState(true);
   const [imgError, setImgError] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(true);
@@ -357,7 +357,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload }) => {
       onDownload(f);
     } else {
       const link = document.createElement('a');
-      link.href = `${Config.backendurl}cloudnet/files/view/${f._id || f.id}`;
+      link.href = `${Config.backendurl}cloudnet/files/view/${f._id || f.id}${vaultToken ? `?vaultToken=${encodeURIComponent(vaultToken)}` : ''}`;
       link.download = f.name || 'download';
       link.target = '_blank';
       document.body.appendChild(link);
@@ -411,7 +411,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload }) => {
   if (!file) return null;
 
   const meta = getFileMeta(file);
-  const viewUrl = fileId ? `${Config.backendurl}cloudnet/files/view/${fileId}` : '';
+  const viewUrl = fileId ? `${Config.backendurl}cloudnet/files/view/${fileId}${vaultToken ? `?vaultToken=${encodeURIComponent(vaultToken)}` : ''}` : '';
   const IconComponent = meta.Icon;
 
   return (

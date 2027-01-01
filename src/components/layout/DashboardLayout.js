@@ -2,9 +2,12 @@ import React, { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import { useVault } from '../../contexts/VaultContext';
+import PrivateVault from '../../pages/routes/PrivateVault';
 
 const DashboardLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { isVaultOpen, vaultToken } = useVault() || {};
 
   return (
     <div className="flex h-screen overflow-hidden bg-white dark:bg-slate-950 transition-colors">
@@ -13,7 +16,7 @@ const DashboardLayout = () => {
         <Header toggleSidebar={() => setSidebarOpen(!sidebarOpen)} />
         <main className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50/50 dark:bg-slate-950 p-2.5 sm:p-6 transition-colors w-full">
           <div className="h-full w-full">
-            <Outlet />
+            {isVaultOpen && vaultToken ? <PrivateVault /> : <Outlet />}
           </div>
         </main>
       </div>

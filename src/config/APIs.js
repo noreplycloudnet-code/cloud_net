@@ -566,6 +566,10 @@ export default class APIs {
                 return this.safeDelete(`cloudnet/trash/delete`, { folderId });
         }
 
+        async emptyBin() {
+                return this.safeDelete(`cloudnet/trash/empty`, {});
+        }
+
         async recoverTrashFile(fileId) {
                 return this.safePost(`cloudnet/files/recover`, { fileId });
         }
@@ -640,9 +644,11 @@ export default class APIs {
                 return this.safePost(`cloudnet/files/upload-cancel/${uploadId}`, {});
         }
 
-        async downloadFile(fileId) {
-                return axios.post(`${Config.backendurl}cloudnet/files/download`, { fileId }, { 
-                        responseType: 'blob'
+        async downloadFile(fileId, vaultToken = null) {
+                const headers = vaultToken ? { 'x-vault-token': vaultToken } : undefined;
+                return axios.post(`${Config.backendurl}cloudnet/files/download`, { fileId, ...(vaultToken ? { vaultToken } : {}) }, { 
+                        responseType: 'blob',
+                        ...(headers ? { headers } : {})
                 });
         }
 
@@ -660,6 +666,83 @@ export default class APIs {
 
         async getStarred() {
                 return this.safeGet(`cloudnet/star`);
+        }
+
+        // --- Hidden / Private Vault APIs ---
+        async getVaultStatus(vaultToken = null) {
+                const config = vaultToken ? { headers: { 'x-vault-token': vaultToken } } : {};
+                return axios.get(`${Config.backendurl}cloudnet/vault/status`, config)
+                        .then(res => res.data)
+                        .catch(err => ({
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                data: err.response?.data?.data || null
+                        }));
+        }
+
+        async setupVaultPassword(password) {
+                return axios.post(`${Config.backendurl}cloudnet/vault/setup`, { password })
+                        .then(res => res.data)
+                        .catch(err => ({
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                data: err.response?.data?.data || null
+                        }));
+        }
+
+        async unlockVault(password) {
+                return axios.post(`${Config.backendurl}cloudnet/vault/unlock`, { password })
+                        .then(res => res.data)
+                        .catch(err => ({
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                data: err.response?.data?.data || null
+                        }));
+        }
+
+        async changeVaultPassword(currentPassword, newPassword) {
+                return axios.post(`${Config.backendurl}cloudnet/vault/change-password`, { currentPassword, newPassword })
+                        .then(res => res.data)
+                        .catch(err => ({
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                data: err.response?.data?.data || null
+                        }));
+        }
+
+        async getHiddenFiles(vaultToken) {
+                return axios.get(`${Config.backendurl}cloudnet/vault/files`, {
+                        headers: { 'x-vault-token': vaultToken }
+                })
+                        .then(res => res.data)
+                        .catch(err => ({
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                data: err.response?.data?.data || null
+                        }));
+        }
+
+        async hideFiles(fileIds) {
+                const ids = Array.isArray(fileIds) ? fileIds : [fileIds];
+                return axios.post(`${Config.backendurl}cloudnet/vault/hide`, { fileIds: ids })
+                        .then(res => res.data)
+                        .catch(err => ({
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                data: err.response?.data?.data || null
+                        }));
+        }
+
+        async unhideFile(fileId, vaultToken) {
+                return axios.post(`${Config.backendurl}cloudnet/vault/unhide`, { fileId }, {
+                        headers: { 'x-vault-token': vaultToken }
+                })
+                        .then(res => res.data)
+                        .catch(err => ({
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message,
+                                data: err.response?.data?.data || null
+                        }));
         }
 
         // --- Cloud.net APIs ---

@@ -5,11 +5,32 @@ import { toggleTheme } from '../../store/themeSlice';
 import { logout } from '../../store/authSlice';
 import { useNavigate } from 'react-router-dom';
 import { API } from '../../config/Init';
+import { useVault } from '../../contexts/VaultContext';
 
 const Header = ({ toggleSidebar }) => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const isDark = useSelector(state => state.theme.mode === 'dark');
+  const { openVault } = useVault() || {};
+  const longPressTimerRef = React.useRef(null);
+  const longPressTriggeredRef = React.useRef(false);
+
+  const startProfilePress = () => {
+    longPressTriggeredRef.current = false;
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      setProfileOpen(false);
+      if (openVault) openVault();
+    }, 800);
+  };
+
+  const endProfilePress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
   
   const [logoutVisible, setLogoutVisible] = React.useState(false);
   const [isClosing, setIsClosing] = React.useState(false);
@@ -53,8 +74,23 @@ const Header = ({ toggleSidebar }) => {
       </div>
       <div className="flex items-center gap-1 sm:gap-4 ml-2 sm:ml-6 shrink-0 relative">
         <div 
-          className="h-8 w-8 bg-primary-500 text-white rounded-full flex items-center justify-center cursor-pointer shadow-sm relative z-50 ring-2 ring-primary-500/20 hover:ring-[#D4FF24]/60 transition-all"
-          onClick={() => setProfileOpen(!profileOpen)}
+          className="h-8 w-8 bg-primary-500 text-white rounded-full flex items-center justify-center cursor-pointer shadow-sm relative z-50 ring-2 ring-primary-500/20 hover:ring-[#D4FF24]/60 transition-all select-none"
+          onTouchStart={startProfilePress}
+          onTouchEnd={endProfilePress}
+          onTouchCancel={endProfilePress}
+          onMouseDown={startProfilePress}
+          onMouseUp={endProfilePress}
+          onMouseLeave={endProfilePress}
+          onContextMenu={(e) => {
+            if (longPressTriggeredRef.current) e.preventDefault();
+          }}
+          onClick={() => {
+            if (longPressTriggeredRef.current) {
+              longPressTriggeredRef.current = false;
+              return;
+            }
+            setProfileOpen(!profileOpen);
+          }}
         >
           <User size={16} />
         </div>

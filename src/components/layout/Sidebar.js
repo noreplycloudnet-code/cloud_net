@@ -1,12 +1,29 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import * as Icons from 'lucide-react';
 import { Method, API } from '../../config/Init';
+import { useVault } from '../../contexts/VaultContext';
 
 const Sidebar = ({ mobileOpen, setMobileOpen }) => {
   const [isPinned, setIsPinned] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [navItems, setNavItems] = useState([]);
+  const { isVaultOpen, openVault, lockVault } = useVault() || {};
+  const logoTapRef = useRef({ count: 0, timer: null });
+
+  const handleLogoTap = () => {
+    logoTapRef.current.count += 1;
+    if (logoTapRef.current.timer) clearTimeout(logoTapRef.current.timer);
+    if (logoTapRef.current.count >= 5) {
+      logoTapRef.current.count = 0;
+      if (setMobileOpen) setMobileOpen(false);
+      if (openVault) openVault();
+      return;
+    }
+    logoTapRef.current.timer = setTimeout(() => {
+      logoTapRef.current.count = 0;
+    }, 2000);
+  };
 
   useEffect(() => {
     // 1. Initial render from cookie cache
@@ -69,10 +86,13 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
       </svg>
 
       <div className={`h-16 flex items-center border-b border-slate-200 dark:border-slate-800 transition-all duration-300 ${isOpen ? 'px-6 justify-between' : 'px-0 justify-center'}`}>
-        <div className={`flex items-center gap-2 ${isOpen ? '' : 'justify-center w-full'}`}>
-          <img src="/logo-icon.png" alt="Cloud.net Icon" className="h-8 w-auto flex-shrink-0" />
+        <div
+          onClick={handleLogoTap}
+          className={`flex items-center gap-2 select-none ${isOpen ? '' : 'justify-center w-full'}`}
+        >
+          <img src="/logo-icon.png" alt="Cloud.net Icon" className="h-8 w-auto flex-shrink-0" draggable={false} />
           {isOpen && (
-            <img src="/logo-text.png" alt="Cloud.net" className="h-4 w-auto flex-shrink-0 transition-opacity duration-300" />
+            <img src="/logo-text.png" alt="Cloud.net" className="h-4 w-auto flex-shrink-0 transition-opacity duration-300" draggable={false} />
           )}
         </div>
         {isOpen && (
@@ -87,11 +107,16 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
       </div>
 
       <nav className={`flex-1 py-6 space-y-1 overflow-y-auto ${isOpen ? 'px-4' : 'px-3'}`}>
-        {navItems.map((item, index) => (
+        {navItems.map((item, index) => {
+          const displayName = (item.redirecturl === '/trash' || item.name?.trim().toLowerCase() === 'trash')
+            ? 'Bin'
+            : item.name;
+          return (
           <NavLink
             key={item._id || index}
             to={item.redirecturl || '/'}
             onClick={() => {
+              if (isVaultOpen && lockVault) lockVault();
               if (setMobileOpen) setMobileOpen(false);
             }}
             className={({ isActive }) =>
@@ -101,7 +126,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
               }`
             }
-            title={!isOpen ? item.name : undefined}
+            title={!isOpen ? displayName : undefined}
           >
             {({ isActive }) => (
               <>
@@ -110,13 +135,14 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
                 </div>
                 {isOpen && (
                   <span className={`whitespace-nowrap ${isActive ? 'bg-clip-text text-transparent bg-gradient-to-r from-primary-400 to-[#D4FF24] font-semibold' : ''}`}>
-                    {item.name}
+                    {displayName}
                   </span>
                 )}
               </>
             )}
           </NavLink>
-        ))}
+          );
+        })}
       </nav>
 
       {/* Profile Section at Bottom */}

@@ -5,6 +5,7 @@ import FolderContextMenu from '../../components/Drive/FolderContextMenu';
 import ShareModal from '../../components/Drive/ShareModal';
 import MessageBox from '../../components/Common/MessageBox';
 import { FileThumbnail, FilePreviewModal, getFileMeta, formatBytes } from '../../components/Drive/FilePreview';
+import { useVault } from '../../contexts/VaultContext';
 
 const Starred = () => {
   const [folders, setFolders] = useState([]);
@@ -12,6 +13,7 @@ const Starred = () => {
   const [loading, setLoading] = useState(true);
   const [previewFile, setPreviewFile] = useState(null);
   const [shareTarget, setShareTarget] = useState(null);
+  const { hideFiles } = useVault();
 
   // MessageBox State
   const [msgBox, setMsgBox] = useState({ isOpen: false, title: '', message: '', type: 'alert', onConfirm: null });
@@ -278,6 +280,7 @@ const Starred = () => {
                               onDownload={(f) => handleDownloadItem(f, true)}
                               onStar={(f) => handleStarItem(f, true)}
                               onShare={(f) => setShareTarget({ item: f, isFile: true })}
+                              onHide={(f) => hideFiles([f._id], fetchStarred)}
                             />
                           </div>
                         </div>

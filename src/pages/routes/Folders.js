@@ -15,8 +15,10 @@ import {
   ArrowDown,
   Cloud,
   User,
-  Pin
+  Pin,
+  EyeOff
 } from 'lucide-react';
+import { useVault } from '../../contexts/VaultContext';
 import Breadcrumbs from '../../components/Drive/Breadcrumbs';
 import NewActionMenu from '../../components/Drive/NewActionMenu';
 import FolderContextMenu from '../../components/Drive/FolderContextMenu';
@@ -93,6 +95,7 @@ const Folders = () => {
   const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState(null); // { item, isFile }
+  const { hideFiles } = useVault();
 
   // MessageBox State
   const [msgBox, setMsgBox] = useState({ isOpen: false, title: '', message: '', type: 'alert', onConfirm: null });
@@ -429,6 +432,18 @@ const Folders = () => {
           <button onClick={() => openMoveModal(selectedItems)} className="flex items-center hover:text-[#D4FF24] transition-colors p-1" title="Move">
             <Move className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
+          {selectedItems.every(s => s.isFile) && (
+            <button
+              onClick={() => hideFiles(selectedItems.map(s => s.item._id), () => {
+                setSelectedItems([]);
+                fetchData(currentFolderId);
+              })}
+              className="flex items-center hover:text-[#D4FF24] transition-colors p-1"
+              title="Move to hidden"
+            >
+              <EyeOff className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+          )}
           <button onClick={() => handleDeleteItems(selectedItems)} className="flex items-center hover:text-red-400 transition-colors p-1" title="Delete">
             <Trash2 className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -763,6 +778,7 @@ const Folders = () => {
                               onDownload={(f) => handleDownloadItems([{ item: f, isFile: true }])}
                               onStar={(f) => handleStarItem(f, true)}
                               onShare={(f) => setShareTarget({ item: f, isFile: true })}
+                              onHide={(f) => hideFiles([f._id], () => fetchData(currentFolderId))}
                             />
                           </div>
                         </td>
@@ -918,6 +934,7 @@ const Folders = () => {
                               onDownload={(f) => handleDownloadItems([{ item: f, isFile: true }])}
                               onStar={(f) => handleStarItem(f, true)}
                               onShare={(f) => setShareTarget({ item: f, isFile: true })}
+                              onHide={(f) => hideFiles([f._id], () => fetchData(currentFolderId))}
                             />
                           </div>
                         </div>

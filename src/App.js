@@ -15,6 +15,7 @@ import Login from './pages/Auth/Login';
 import Register from './pages/Auth/Register';
 import { ToastProvider } from './contexts/ToastContext';
 import { UploadProvider } from './contexts/UploadContext';
+import { VaultProvider } from './contexts/VaultContext';
 import { API, Method } from "./config/Init.js";
 import './config/Methods.css'; 
 
@@ -73,24 +74,6 @@ const AppInit = () => {
   useEffect(() => {
     dispatch(initTheme());
   }, [dispatch]);
-  
-  useEffect(() => {
-    const logoutOnClose = () => {
-      // If remember me is NOT active, clear session on tab/browser close
-      if (localStorage.getItem('cloudnet_remember_me') !== 'true') {
-        localStorage.removeItem("userSession");
-        localStorage.removeItem("token");
-        localStorage.removeItem("uid");
-        localStorage.removeItem("unqkey");
-        document.cookie.split(";").forEach(cookie => {
-          const name = cookie.split("=")[0].trim();
-          document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
-        });
-      }
-    };
-    window.addEventListener("beforeunload", logoutOnClose);
-    return () => window.removeEventListener("beforeunload", logoutOnClose);
-  }, []);
 
   // Listen for post-login splash trigger and unauthorized / 401 dismissal
   useEffect(() => {
@@ -150,6 +133,7 @@ const AppInit = () => {
         </div>
       )}
       <Router>
+      <VaultProvider>
       <Suspense fallback={<AppLoader />}>
         <Routes>
           <Route path="/login" element={<Login />} />
@@ -168,6 +152,7 @@ const AppInit = () => {
           </Route>
         </Routes>
       </Suspense>
+      </VaultProvider>
     </Router>
     </>
   );
