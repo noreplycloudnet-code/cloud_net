@@ -122,6 +122,7 @@ const Register = () => {
           }));
 
           addToast({ message: 'Registration complete & Telegram verified!', type: 'success' });
+          window.dispatchEvent(new CustomEvent('cloudnet:show-splash'));
           navigate('/');
         } else {
           addToast({ message: response.data?.message || 'Registration failed.', type: 'error' });

@@ -98,6 +98,7 @@ const Login = () => {
           unqkey: result.__headers?.unqkey || result.unqkey
         }));
         addToast({ message: "Success! You're logged in.", type: 'success' });
+        window.dispatchEvent(new CustomEvent('cloudnet:show-splash'));
         navigate('/');
       } else {
         addToast({ message: result.message || 'Login failed.', type: 'error' });
@@ -201,6 +202,7 @@ const Login = () => {
               unqkey: verifyResponse.__headers.unqkey
             }));
             addToast({ message: 'Welcome to Dashboard', type: 'success' });
+            window.dispatchEvent(new CustomEvent('cloudnet:show-splash'));
             navigate('/');
           } else {
             addToast({ message: 'Login failed.', type: 'error' });

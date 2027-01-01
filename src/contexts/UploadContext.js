@@ -22,8 +22,11 @@ const formatEta = (seconds) => {
   return `${hrs}h ${mins % 60}m left`;
 };
 
-const CHUNK_MAX_RETRIES = 6; // Enough backoff to ride out a brief server restart (502 / transient CORS)
-const CHUNK_CONCURRENCY = 2; // Keeps peak server RAM low (~4 MB in flight)
+const CHUNK_MAX_RETRIES = 4; // Enough backoff to ride out brief restarts/502s without stalling for 10+ minutes
+const CHUNK_CONCURRENCY = 2; // Keeps pipe saturated while keeping peak server RAM low
+const MAX_CONCURRENT_FILES = 1; // Queue multiple files so parallel chunks don't flood RAM/bandwidth and trigger 413
+const NON_RETRYABLE_CHUNK_STATUSES = new Set([400, 401, 403, 404, 413, 415, 422]);
+const SPEED_WINDOW_MS = 5000;
 
 const UploadContext = createContext();
 
@@ -33,6 +36,9 @@ export const UploadProvider = ({ children }) => {
   const [uploads, setUploads] = useState([]);
   const [isWidgetMinimized, setIsWidgetMinimized] = useState(false);
   const canceledIdsRef = useRef(new Set());
+  const cancelSourcesRef = useRef(new Map());
+  const fileQueueRef = useRef([]);
+  const activeFilesRef = useRef(0);
 
   const generateId = () => Math.random().toString(36).substring(2, 9);
 
@@ -140,11 +146,11 @@ export const UploadProvider = ({ children }) => {
       const inFlightBytes = new Map();
       let nextChunkIdx = 0;
       let fatalError = null;
-      const startedAt = Date.now();
       let lastUiUpdate = 0;
+      let speedSamples = [];
 
       const updateLocalProgress = (partIndex, force = false) => {
-        if (canceledIdsRef.current.has(id)) return;
+        if (canceledIdsRef.current.has(id) || fatalError) return;
         const now = Date.now();
         if (!force && now - lastUiUpdate < 200) return;
         lastUiUpdate = now;
@@ -153,11 +159,18 @@ export const UploadProvider = ({ children }) => {
         for (const v of inFlightBytes.values()) currentInFlight += v;
         const totalSent = Math.min(file.size, completedBytes + currentInFlight);
         const progress = Math.min(99, Math.round((totalSent / file.size) * 100));
-        const elapsedSec = Math.max(0.25, (now - startedAt) / 1000);
-        const speedBps = totalSent / elapsedSec;
+
+        speedSamples.push({ t: now, bytes: totalSent });
+        const cutoff = now - SPEED_WINDOW_MS;
+        while (speedSamples.length > 2 && speedSamples[0].t < cutoff) {
+          speedSamples.shift();
+        }
+        const firstSample = speedSamples[0];
+        const dtSec = Math.max(0.25, (now - firstSample.t) / 1000);
+        const speedBps = Math.max(0, (totalSent - firstSample.bytes) / dtSec);
         const remainingBytes = Math.max(0, file.size - totalSent);
         const etaText = speedBps > 0 ? formatEta(remainingBytes / speedBps) : '';
-        const speedText = totalSent > 0 ? ` · ${formatBytes(speedBps)}/s${etaText ? ` · ${etaText}` : ''}` : '';
+        const speedText = totalSent > 0 && speedBps > 0 ? ` · ${formatBytes(speedBps)}/s${etaText ? ` · ${etaText}` : ''}` : '';
         const partPrefix = totalParts > 1 ? `Part ${partIndex}/${totalParts} · ` : '';
         const stageText = `${partPrefix}${progress}% (${formatBytes(totalSent)} / ${formatBytes(file.size)})${speedText}`;
 
@@ -171,8 +184,8 @@ export const UploadProvider = ({ children }) => {
       const sendChunkWithRetry = async (chunk, idx) => {
         const blob = file.slice(chunk.globalStart, chunk.globalEnd);
         for (let attempt = 1; attempt <= CHUNK_MAX_RETRIES; attempt++) {
-          if (canceledIdsRef.current.has(id)) {
-            throw axios.Cancel('User cancelled');
+          if (canceledIdsRef.current.has(id) || fatalError) {
+            throw axios.Cancel('Upload stopped');
           }
           const res = await API.uploadChunk(
             {
@@ -199,19 +212,23 @@ export const UploadProvider = ({ children }) => {
             return;
           }
 
+          inFlightBytes.delete(idx);
           if (res.status === 499 || res.message === 'USER_CANCELED') {
             throw axios.Cancel('User cancelled');
           }
 
-          inFlightBytes.delete(idx);
-          // Do not retry unrecoverable client errors
-          if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+          // Do not retry unrecoverable client/payload errors (including HTTP 413)
+          if (NON_RETRYABLE_CHUNK_STATUSES.has(res.status)) {
+            if (res.status === 413) {
+              throw new Error(res.message || 'Chunk rejected: payload too large (HTTP 413)');
+            }
             throw new Error(res.message || `Chunk upload failed (HTTP ${res.status})`);
           }
           if (attempt === CHUNK_MAX_RETRIES) {
             throw new Error(res.message || `Chunk upload failed at ${formatBytes(chunk.globalStart)}`);
           }
-          const backoffMs = Math.min(15000, 2000 * Math.pow(2, attempt - 1));
+          const baseDelay = res.status === 429 || res.status === 503 ? 4000 : 2000;
+          const backoffMs = Math.min(15000, baseDelay * Math.pow(2, attempt - 1));
           await new Promise(r => setTimeout(r, backoffMs));
         }
       };
@@ -225,7 +242,11 @@ export const UploadProvider = ({ children }) => {
           try {
             await sendChunkWithRetry(chunks[idx], idx);
           } catch (err) {
-            fatalError = err;
+            if (!fatalError && !axios.isCancel(err) && !canceledIdsRef.current.has(id)) {
+              fatalError = err;
+              // Immediately abort sibling in-flight chunks so we don't wait minutes for them
+              source.cancel('FATAL_CHUNK_ERROR');
+            }
             break;
           }
         }
@@ -262,12 +283,14 @@ export const UploadProvider = ({ children }) => {
         } : u));
       }
     } catch (error) {
-      if (axios.isCancel(error) || canceledIdsRef.current.has(id)) {
+      if (canceledIdsRef.current.has(id) || (axios.isCancel(error) && error.message !== 'FATAL_CHUNK_ERROR')) {
         setUploads(prev => prev.map(u => u.id === id ? { ...u, status: 'cancelled', stageText: 'Cancelled' } : u));
       } else {
         const errorMsg = error.response?.data?.message || error.message || 'Upload failed';
         setUploads(prev => prev.map(u => u.id === id ? { ...u, status: 'failed', error: errorMsg } : u));
       }
+    } finally {
+      cancelSourcesRef.current.delete(id);
     }
   };
 
@@ -337,9 +360,32 @@ export const UploadProvider = ({ children }) => {
     executeUpload(id, type, formData, onSuccess, source);
   };
 
+  const processFileQueue = () => {
+    while (activeFilesRef.current < MAX_CONCURRENT_FILES && fileQueueRef.current.length > 0) {
+      const task = fileQueueRef.current.shift();
+      if (!task || canceledIdsRef.current.has(task.id)) continue;
+
+      activeFilesRef.current += 1;
+      cancelSourcesRef.current.set(task.id, task.source);
+      setUploads(prev => prev.map(u => u.id === task.id && u.status === 'pending' ? {
+        ...u,
+        status: 'uploading',
+        stageText: 'Connecting to Telegram...',
+        cancelToken: task.source
+      } : u));
+
+      executeChunkedUpload(task.id, task.file, task.parentFolderId, task.onSuccess, task.source)
+        .finally(() => {
+          activeFilesRef.current = Math.max(0, activeFilesRef.current - 1);
+          processFileQueue();
+        });
+    }
+  };
+
   const startChunkedFileUpload = (file, parentFolderId, onSuccess) => {
     const id = generateId();
     const source = axios.CancelToken.source();
+    const isQueued = activeFilesRef.current >= MAX_CONCURRENT_FILES;
 
     setUploads(prev => [
       ...prev,
@@ -348,8 +394,8 @@ export const UploadProvider = ({ children }) => {
         name: file.name,
         type: 'file',
         progress: 0,
-        stageText: 'Connecting to Telegram...',
-        status: 'uploading',
+        stageText: isQueued ? 'Waiting in queue...' : 'Connecting to Telegram...',
+        status: isQueued ? 'pending' : 'uploading',
         cancelToken: source,
         file,
         parentFolderId,
@@ -358,26 +404,38 @@ export const UploadProvider = ({ children }) => {
     ]);
     setIsWidgetMinimized(false);
 
-    executeChunkedUpload(id, file, parentFolderId, onSuccess, source);
+    fileQueueRef.current.push({ id, file, parentFolderId, onSuccess, source });
+    processFileQueue();
   };
 
   const retryUpload = (id) => {
     const upload = uploads.find(u => u.id === id);
     if (!upload) return;
-    
+
+    canceledIdsRef.current.delete(id);
     const source = axios.CancelToken.source();
-    setUploads(prev => prev.map(u => u.id === id ? { 
-      ...u, 
-      status: 'uploading', 
-      progress: 0, 
-      stageText: 'Connecting to Telegram...',
-      cancelToken: source, 
-      error: null 
-    } : u));
-    
+
     if (upload.file) {
-      executeChunkedUpload(id, upload.file, upload.parentFolderId, upload.onSuccess, source);
+      const isQueued = activeFilesRef.current >= MAX_CONCURRENT_FILES;
+      setUploads(prev => prev.map(u => u.id === id ? {
+        ...u,
+        status: isQueued ? 'pending' : 'uploading',
+        progress: 0,
+        stageText: isQueued ? 'Waiting in queue...' : 'Connecting to Telegram...',
+        cancelToken: source,
+        error: null
+      } : u));
+      fileQueueRef.current.push({ id, file: upload.file, parentFolderId: upload.parentFolderId, onSuccess: upload.onSuccess, source });
+      processFileQueue();
     } else {
+      setUploads(prev => prev.map(u => u.id === id ? {
+        ...u,
+        status: 'uploading',
+        progress: 0,
+        stageText: 'Connecting to Telegram...',
+        cancelToken: source,
+        error: null
+      } : u));
       executeUpload(id, upload.type, upload.formData, upload.onSuccess, source);
     }
   };
@@ -407,19 +465,26 @@ export const UploadProvider = ({ children }) => {
 
   const cancelUpload = async (id) => {
     const upload = uploads.find(u => u.id === id);
-    if (upload && upload.status === 'uploading') {
+    if (upload && (upload.status === 'uploading' || upload.status === 'pending')) {
       canceledIdsRef.current.add(id);
-      try {
-        API.cancelUpload(id).catch(() => {});
-      } catch (_) {}
-      if (upload.cancelToken) {
-        upload.cancelToken.cancel('User cancelled');
+      fileQueueRef.current = fileQueueRef.current.filter(task => task.id !== id);
+      const source = cancelSourcesRef.current.get(id) || upload.cancelToken;
+      if (upload.status === 'uploading') {
+        try {
+          API.cancelUpload(id).catch(() => {});
+        } catch (_) {}
       }
+      if (source) {
+        source.cancel('User cancelled');
+      }
+      cancelSourcesRef.current.delete(id);
       setUploads(prev => prev.map(u => u.id === id ? { ...u, status: 'cancelled', stageText: 'Cancelled' } : u));
     }
   };
 
-  const activeCount = uploads.filter(u => u.status === 'uploading').length;
+  const uploadingCount = uploads.filter(u => u.status === 'uploading').length;
+  const pendingCount = uploads.filter(u => u.status === 'pending').length;
+  const activeCount = uploadingCount + pendingCount;
   const hasUploads = uploads.length > 0;
 
   const handleCloseWidget = (e) => {
@@ -427,8 +492,9 @@ export const UploadProvider = ({ children }) => {
     if (activeCount > 0) {
       const confirmed = window.confirm('Files are still uploading. If you close this, active uploads will be cancelled. Do you want to continue?');
       if (!confirmed) return;
+      fileQueueRef.current = [];
       uploads.forEach(u => {
-        if (u.status === 'uploading') {
+        if (u.status === 'uploading' || u.status === 'pending') {
           cancelUpload(u.id);
         }
       });
@@ -446,7 +512,9 @@ export const UploadProvider = ({ children }) => {
             <div className="flex items-center gap-2">
               {activeCount > 0 && <Loader2 size={16} className="animate-spin text-sky-400" />}
               <h3 className="font-semibold text-sm">
-                {activeCount > 0 ? `Uploading to Telegram (${activeCount})` : 'All uploads completed'}
+                {activeCount > 0
+                  ? `Uploading to Telegram (${uploadingCount}${pendingCount > 0 ? `, ${pendingCount} queued` : ''})`
+                  : 'All uploads completed'}
               </h3>
             </div>
             <div className="flex items-center gap-1.5">
@@ -474,6 +542,11 @@ export const UploadProvider = ({ children }) => {
                         <span className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate" title={upload.name}>
                           {upload.name}
                         </span>
+                        {upload.status === 'pending' && (
+                          <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                            {upload.stageText || 'Waiting in queue...'}
+                          </span>
+                        )}
                         {upload.status === 'uploading' && (
                           <span className="text-xs text-sky-600 dark:text-sky-400 font-medium">
                             {upload.stageText || `Uploading to Telegram ${upload.progress}%`}
@@ -484,11 +557,16 @@ export const UploadProvider = ({ children }) => {
                             Saved in Telegram
                           </span>
                         )}
+                        {upload.status === 'failed' && upload.error && (
+                          <span className="text-xs text-rose-600 dark:text-rose-400 font-medium break-words">
+                            {upload.error}
+                          </span>
+                        )}
                       </div>
                     </div>
                     
                     <div className="flex items-center ml-2 shrink-0">
-                      {upload.status === 'uploading' && (
+                      {(upload.status === 'uploading' || upload.status === 'pending') && (
                         <button
                           onClick={() => cancelUpload(upload.id)}
                           title="Cancel"

@@ -596,6 +596,7 @@ export default class APIs {
 
         async uploadChunk(chunkHeaders, chunkBlob, config = {}) {
                 return axios.post(`${Config.backendurl}cloudnet/files/upload/chunk`, chunkBlob, {
+                        timeout: 180000,
                         ...config,
                         headers: {
                                 'Content-Type': 'application/octet-stream',
@@ -607,7 +608,9 @@ export default class APIs {
                         .then(res => res.data)
                         .catch(err => {
                             if (axios.isCancel(err)) throw err;
-                            return { status: err.response?.status || 500, message: err.response?.data?.message || err.message };
+                            const status = err.response?.status || (err.code === 'ECONNABORTED' ? 408 : 500);
+                            const serverMsg = typeof err.response?.data === 'object' ? err.response?.data?.message : '';
+                            return { status, message: serverMsg || err.message || `Chunk upload failed (HTTP ${status})` };
                         });
         }
 

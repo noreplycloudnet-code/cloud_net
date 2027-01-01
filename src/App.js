@@ -50,8 +50,11 @@ function AppLoader() {
   );
 }
 
+const SPLASH_DURATION_MS = 10000;
+
 const AppInit = () => {
   const dispatch = useDispatch();
+  const splashTimerRef = React.useRef(null);
 
   const isAuthPage = typeof window !== 'undefined' && (
     window.location.pathname.startsWith('/login') || 
@@ -61,9 +64,11 @@ const AppInit = () => {
     Method.getCookie("authdata") || 
     (localStorage.getItem('cloudnet_remember_me') === 'true' && localStorage.getItem('token') ? { token: localStorage.getItem('token') } : null)
   ) : null;
-  // Show splash on every refresh for authenticated users, but never for unauthorized / auth pages
-  const initialSplash = !isAuthPage && Boolean(authData);
-  const [showSplash, setShowSplash] = React.useState(initialSplash);
+  const shouldRefreshSession = !isAuthPage && Boolean(authData);
+
+  // Only show splash immediately after login/register (never on page refresh)
+  const [showSplash, setShowSplash] = React.useState(false);
+  const [splashKey, setSplashKey] = React.useState(0);
 
   useEffect(() => {
     dispatch(initTheme());
@@ -87,64 +92,64 @@ const AppInit = () => {
     return () => window.removeEventListener("beforeunload", logoutOnClose);
   }, []);
 
-  // Listen for unauthorized / 401 events to immediately dismiss splash
+  // Listen for post-login splash trigger and unauthorized / 401 dismissal
   useEffect(() => {
+    const clearSplashTimer = () => {
+      if (splashTimerRef.current) {
+        clearTimeout(splashTimerRef.current);
+        splashTimerRef.current = null;
+      }
+    };
+
+    const handleShowSplash = () => {
+      clearSplashTimer();
+      setSplashKey(Date.now());
+      setShowSplash(true);
+      splashTimerRef.current = setTimeout(() => {
+        splashTimerRef.current = null;
+        setShowSplash(false);
+      }, SPLASH_DURATION_MS);
+    };
+
     const handleUnauthorized = () => {
+      clearSplashTimer();
       setShowSplash(false);
     };
+
+    window.addEventListener('cloudnet:show-splash', handleShowSplash);
     window.addEventListener('cloudnet:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('cloudnet:unauthorized', handleUnauthorized);
+    return () => {
+      clearSplashTimer();
+      window.removeEventListener('cloudnet:show-splash', handleShowSplash);
+      window.removeEventListener('cloudnet:unauthorized', handleUnauthorized);
+    };
   }, []);
 
+  // Silently refresh session data on reload without blocking the UI with the splash
   useEffect(() => {
-    if (!initialSplash) return;
-    let isMounted = true;
-    let isUnauthorized = false;
-    const minSplashTime = new Promise(resolve => setTimeout(resolve, 10000));
-
-    const fetchLoginData = async () => {
-      try {
-        const res = await API.LoginData();
-        if (res && (res.status === 401 || (typeof res.message === 'string' && res.message.toLowerCase().includes('unauthoriz')))) {
-          isUnauthorized = true;
-          if (isMounted) {
-            setShowSplash(false);
-          }
-          return;
-        }
-      } catch (error) {
-        console.error("Failed to fetch logindata on reload:", error);
-        if (error?.response?.status === 401) {
-          isUnauthorized = true;
-          if (isMounted) {
-            setShowSplash(false);
-          }
-          return;
-        }
-      }
-      
-      await minSplashTime;
-      if (isMounted && !isUnauthorized) {
-        setShowSplash(false);
-      }
-    };
-    
-    fetchLoginData();
-    
-    return () => { isMounted = false; };
-  }, [initialSplash]);
-
-  if (showSplash) {
-    return (
-      <div className="fixed inset-0 z-[99999] bg-[#030407] transition-colors">
-        <img src="/splash_portrait.gif" alt="Cloud.net Splash Mobile" className="block md:hidden w-full h-full object-cover" />
-        <img src="/splash_landscape.gif" alt="Cloud.net Splash Desktop" className="hidden md:block w-full h-full object-cover" />
-      </div>
-    );
-  }
+    if (!shouldRefreshSession) return;
+    API.LoginData().catch((error) => {
+      console.error("Failed to fetch logindata on reload:", error);
+    });
+  }, [shouldRefreshSession]);
 
   return (
-    <Router>
+    <>
+      {showSplash && (
+        <div className="fixed inset-0 z-[99999] bg-[#030407] transition-colors">
+          <img
+            src={`/splash_portrait.gif?t=${splashKey}`}
+            alt="Cloud.net Splash Mobile"
+            className="block md:hidden w-full h-full object-cover"
+          />
+          <img
+            src={`/splash_landscape.gif?t=${splashKey}`}
+            alt="Cloud.net Splash Desktop"
+            className="hidden md:block w-full h-full object-cover"
+          />
+        </div>
+      )}
+      <Router>
       <Suspense fallback={<AppLoader />}>
         <Routes>
           <Route path="/login" element={<Login />} />
@@ -164,6 +169,7 @@ const AppInit = () => {
         </Routes>
       </Suspense>
     </Router>
+    </>
   );
 };
 
