@@ -54,7 +54,7 @@ function AppLoader() {
 }
 
 const SPLASH_DESKTOP_URL = '/splash.mp4';
-const SPLASH_MOBILE_URL = '/splash_mobile.mp4';
+const SPLASH_MOBILE_URL = '/splash_mobile_new.mp4';
 const SPLASH_FALLBACK_MAX_MS = 60000; // Only used if metadata never loads so splash can never hang forever
 
 const getSplashAssetUrl = () => {
