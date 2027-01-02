@@ -351,7 +351,7 @@ const Dashboard = () => {
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Starred
+              Favourites
             </span>
             <div className="p-2 rounded-lg bg-amber-500/10 text-amber-500">
               <Star size={16} />

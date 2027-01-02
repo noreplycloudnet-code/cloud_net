@@ -692,7 +692,7 @@ const Folders = () => {
                                 ? 'text-amber-400 hover:text-amber-300 hover:bg-amber-400/10'
                                 : 'text-slate-500 hover:text-amber-400 hover:bg-slate-800'
                                 }`}
-                              title={folder.isStarred ? "Starred" : "Star"}
+                              title={folder.isStarred ? "Favourited" : "Favourite"}
                             >
                               <Star className={`w-4 h-4 ${folder.isStarred ? 'fill-amber-400' : ''}`} />
                             </button>
@@ -788,7 +788,7 @@ const Folders = () => {
                                 ? 'text-amber-400 hover:text-amber-300 hover:bg-amber-400/10'
                                 : 'text-slate-500 hover:text-amber-400 hover:bg-slate-800'
                                 }`}
-                              title={file.isStarred ? "Starred" : "Star"}
+                              title={file.isStarred ? "Favourited" : "Favourite"}
                             >
                               <Star className={`w-4 h-4 ${file.isStarred ? 'fill-amber-400' : ''}`} />
                             </button>
@@ -949,7 +949,7 @@ const Folders = () => {
                               ? 'text-amber-400 hover:text-amber-300'
                               : 'text-slate-500 hover:text-slate-300 opacity-0 group-hover:opacity-100'
                               }`}
-                            title={file.isStarred ? "Starred" : "Star"}
+                            title={file.isStarred ? "Favourited" : "Favourite"}
                           >
                             <Star className={`w-3.5 h-3.5 ${file.isStarred ? 'fill-amber-400' : ''}`} />
                           </button>

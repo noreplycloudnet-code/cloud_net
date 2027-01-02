@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Check
 } from 'lucide-react';
+import ItemInfoModal from './ItemInfoModal';
 
 export const FOLDER_COLORS = [
   { name: 'Default Amber', value: null, hex: '#f59e0b' },
@@ -52,6 +53,7 @@ const FolderContextMenu = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [showColorPalette, setShowColorPalette] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
   const [menuCoords, setMenuCoords] = useState({ top: 0, right: 0 });
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
@@ -205,7 +207,7 @@ const FolderContextMenu = ({
               className="w-full flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <Star className={`w-4 h-4 mr-3 ${folder.isStarred ? 'fill-amber-400 text-amber-400' : 'text-slate-400'}`} /> 
-              {folder.isStarred ? 'Remove from starred' : 'Add to starred'}
+              {folder.isStarred ? 'Remove from Favourites' : 'Add to Favourites'}
             </button>
           )}
 
@@ -303,11 +305,16 @@ const FolderContextMenu = ({
           )}
           
           <button 
-            disabled
-            className="w-full flex items-center px-4 py-2 text-sm text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-60" 
-            title="Coming soon"
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsOpen(false);
+              setShowColorPalette(false);
+              setShowInfo(true);
+            }}
+            className="w-full flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
-            <Info className="w-4 h-4 mr-3" /> Information
+            <Info className="w-4 h-4 mr-3 text-slate-400" /> Information
           </button>
           
           {onDelete && (
@@ -325,6 +332,12 @@ const FolderContextMenu = ({
         </div>,
         document.body
       )}
+
+      <ItemInfoModal
+        isOpen={showInfo}
+        item={folder}
+        onClose={() => setShowInfo(false)}
+      />
     </div>
   );
 };

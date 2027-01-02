@@ -232,7 +232,7 @@ const PrivateVault = () => {
               </div>
               <h3 className="text-base sm:text-lg font-bold text-white mb-1">No hidden files yet</h3>
               <p className="text-xs sm:text-sm text-slate-400 max-w-sm">
-                Open any file menu in My Drive or Starred and select <strong className="text-slate-200">Move to hidden</strong> to keep it private here.
+                Open any file menu in My Drive or Favourites and select <strong className="text-slate-200">Move to hidden</strong> to keep it private here.
               </p>
             </div>
           ) : viewMode === 'list' ? (

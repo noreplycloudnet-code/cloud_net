@@ -180,22 +180,22 @@ const Starred = () => {
 
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center">
-          <StarIcon className="w-6 h-6 mr-3 text-amber-400 fill-amber-400" /> Starred
+          <StarIcon className="w-6 h-6 mr-3 text-amber-400 fill-amber-400" /> Favourites
         </h1>
       </div>
 
       <div className="flex-1">
         {loading ? (
           <div className="flex items-center justify-center h-64">
-            <CloudLoader size="md" text="Loading starred items..." />
+            <CloudLoader size="md" text="Loading favourites..." />
           </div>
         ) : folders.length === 0 && files.length === 0 ? (
           <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-12 flex flex-col items-center justify-center transition-colors shadow-sm h-full">
             <div className="text-amber-400 mb-4 opacity-50">
               <StarIcon className="w-16 h-16 fill-current" />
             </div>
-            <h3 className="text-lg font-medium text-slate-700 dark:text-slate-300">No starred items</h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 text-center max-w-sm">Add stars to files and folders that you want to easily find later.</p>
+            <h3 className="text-lg font-medium text-slate-700 dark:text-slate-300">No favourite items</h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 text-center max-w-sm">Add files and folders to Favourites so you can easily find them later.</p>
           </div>
         ) : (
           <div>
@@ -270,7 +270,7 @@ const Starred = () => {
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleStarItem(file, true); }}
                             className="p-1 rounded-md text-amber-400 hover:text-amber-300 transition-colors"
-                            title="Remove from starred"
+                            title="Remove from Favourites"
                           >
                             <StarIcon className="w-3.5 h-3.5 fill-amber-400" />
                           </button>

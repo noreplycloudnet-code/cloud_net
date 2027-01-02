@@ -121,9 +121,12 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
 
       <nav className={`flex-1 py-6 space-y-1 overflow-y-auto ${isOpen ? 'px-4' : 'px-3'}`}>
         {navItems.map((item, index) => {
-          const displayName = (item.redirecturl === '/trash' || item.name?.trim().toLowerCase() === 'trash')
+          const lowerName = item.name?.trim().toLowerCase();
+          const displayName = (item.redirecturl === '/trash' || lowerName === 'trash')
             ? 'Bin'
-            : item.name;
+            : (item.redirecturl === '/starred' || lowerName === 'starred')
+              ? 'Favourites'
+              : item.name;
           return (
           <NavLink
             key={item._id || index}

@@ -568,7 +568,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
               className={`p-1.5 sm:p-2 rounded-full hover:bg-white/15 transition-all cursor-pointer ${
                 isStarred ? 'text-amber-400' : 'text-white/80 hover:text-amber-300'
               }`}
-              title={isStarred ? 'Remove from Starred (S)' : 'Add to Starred (S)'}
+              title={isStarred ? 'Remove from Favourites (S)' : 'Add to Favourites (S)'}
             >
               <Star className={`w-4 h-4 ${isStarred ? 'fill-amber-400' : ''}`} />
             </button>
@@ -772,7 +772,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
       <div className="hidden sm:flex items-center gap-3 text-[11px] text-slate-400 mt-3 pointer-events-none">
         {onNavigate && <span>← → Navigate</span>}
         {meta.canNativeImage && <span>+/− Zoom · Double-click</span>}
-        {canToggleStar && <span>S Star</span>}
+        {canToggleStar && <span>S Favourite</span>}
         {file?.canDownload !== false && onDownload !== false && onDownload !== null && <span>D Download</span>}
         <span>Esc Close</span>
       </div>
