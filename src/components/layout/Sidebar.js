@@ -8,7 +8,6 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
   const [isPinned, setIsPinned] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [navItems, setNavItems] = useState([]);
-  const [userName, setUserName] = useState(() => Method.getCurrentUserName());
   const { isVaultOpen, openVault, lockVault } = useVault() || {};
   const logoTapRef = useRef({ count: 0, timer: null });
   const logoLongPressRef = useRef({ timer: null, triggered: false });
@@ -81,20 +80,11 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
         if (res && res.status === 200 && Array.isArray(res.menus)) {
           setNavItems(res.menus);
         }
-        const refreshedName = Method.getCurrentUserName();
-        if (refreshedName) setUserName(refreshedName);
       } catch (err) {
         console.error("Failed to refresh menus:", err);
       }
     };
     loadMenus();
-
-    const syncName = (e) => {
-      const nextName = e?.detail?.name || Method.getCurrentUserName();
-      if (nextName) setUserName(nextName);
-    };
-    window.addEventListener('cloudnet:profile-updated', syncName);
-    return () => window.removeEventListener('cloudnet:profile-updated', syncName);
   }, []);
 
   const isOpen = isPinned || isHovered || mobileOpen;
@@ -165,7 +155,9 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
             ? 'Bin'
             : (item.redirecturl === '/starred' || lowerName === 'starred')
               ? 'Favourites'
-              : item.name;
+              : (item.redirecturl === '/dashboard' || item.redirecturl === '/' || lowerName === 'my cloud')
+                ? 'Dashboard'
+                : item.name;
           return (
           <NavLink
             key={item._id || index}
@@ -200,15 +192,20 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
         })}
       </nav>
 
-      {/* Profile Section at Bottom */}
-      <div className={`p-4 border-t border-slate-200 dark:border-slate-800 transition-all duration-300 ${isOpen ? 'flex items-center gap-3' : 'flex justify-center'}`}>
-        <div className="h-10 w-10 rounded-full bg-primary-500/20 border border-primary-500/30 flex items-center justify-center text-primary-400 font-bold text-sm flex-shrink-0">
-          {Method.getInitials(userName) || 'U'}
-        </div>
-        {isOpen && (
-          <div className="overflow-hidden">
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{userName || 'My Account'}</p>
-          </div>
+      {/* Footer Credit at Bottom */}
+      <div className={`p-4 border-t border-slate-200 dark:border-slate-800 transition-all duration-300 flex items-center justify-center`}>
+        {isOpen ? (
+          <p className="text-[11px] font-medium tracking-wide text-slate-500 dark:text-slate-400 text-center whitespace-nowrap">
+            Design and develop by{' '}
+            <span className="font-semibold text-primary-600 dark:text-[#D4FF24]">Jainil</span>
+          </p>
+        ) : (
+          <span
+            className="text-[11px] font-bold text-primary-600 dark:text-[#D4FF24] tracking-wide"
+            title="Design and develop by Jainil"
+          >
+            JM
+          </span>
         )}
       </div>
     </aside>

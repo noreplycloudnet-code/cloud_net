@@ -816,6 +816,14 @@ export default class APIs {
                 return this.safeGet(`cloudnet/star`);
         }
 
+        async recordRecentFile(fileId) {
+                return this.safePost(`cloudnet/files/recent`, { fileId });
+        }
+
+        async getRecentFiles() {
+                return this.safeGet(`cloudnet/files/recent`);
+        }
+
         async searchAll(query) {
                 return axios.get(`${Config.backendurl}cloudnet/search`, {
                         params: { q: query }

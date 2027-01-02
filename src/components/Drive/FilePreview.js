@@ -356,6 +356,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+  const recordedRecentRef = useRef(null);
 
   const fileId = file?._id || file?.id;
   const meta = getFileMeta(file);
@@ -418,6 +419,12 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
     setZoom(1);
     setPan({ x: 0, y: 0 });
 
+    // Record opened file in Recent (never record hidden vault files; deduplicate strict-mode double run)
+    if (fileId && !vaultToken && file?.isHidden !== 1 && recordedRecentRef.current !== fileId) {
+      recordedRecentRef.current = fileId;
+      API.recordRecentFile(fileId).catch(() => {});
+    }
+
     // Browsers (Chromium/Edge) do not reliably trigger DOM onLoad on <iframe> when rendering application/pdf
     // Auto-dismiss loading indicator after short delay so the PDF viewer is immediately visible & interactive
     const pdfTimer = setTimeout(() => {
@@ -425,7 +432,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
     }, 450);
 
     return () => clearTimeout(pdfTimer);
-  }, [fileId, file?.isStarred]);
+  }, [fileId, file?.isStarred, file?.isHidden, vaultToken]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
