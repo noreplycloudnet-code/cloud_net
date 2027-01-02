@@ -790,6 +790,15 @@ export default class APIs {
                 return response.data;
         }
 
+        async updateUserProfile(payload) {
+                return axios.put(`${Config.backendurl}cloudnet/user/profile`, payload)
+                        .then(res => res.data)
+                        .catch(err => ({
+                                status: err.response?.status || 500,
+                                message: err.response?.data?.message || err.message
+                        }));
+        }
+
         async sendTelegramCode(payload) {
                 return this.safePost(`cloudnet/telegram/auth/sendCode`, payload);
         }

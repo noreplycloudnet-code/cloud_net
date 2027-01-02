@@ -88,6 +88,13 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
       }
     };
     loadMenus();
+
+    const syncName = (e) => {
+      const nextName = e?.detail?.name || Method.getCurrentUserName();
+      if (nextName) setUserName(nextName);
+    };
+    window.addEventListener('cloudnet:profile-updated', syncName);
+    return () => window.removeEventListener('cloudnet:profile-updated', syncName);
   }, []);
 
   const isOpen = isPinned || isHovered || mobileOpen;

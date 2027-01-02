@@ -10,7 +10,8 @@ import {
   X,
   Folder as FolderIcon,
   Users,
-  Trash2
+  Trash2,
+  Settings as SettingsIcon
 } from 'lucide-react';
 import CloudLoader from '../Common/CloudLoader';
 import { useDispatch, useSelector } from 'react-redux';
@@ -91,7 +92,11 @@ const Header = ({ toggleSidebar }) => {
         .catch(() => {});
     }
     window.addEventListener('focus', syncName);
-    return () => window.removeEventListener('focus', syncName);
+    window.addEventListener('cloudnet:profile-updated', syncName);
+    return () => {
+      window.removeEventListener('focus', syncName);
+      window.removeEventListener('cloudnet:profile-updated', syncName);
+    };
   }, []);
 
   // Debounced global search across files, folders, shared, and bin
@@ -488,12 +493,23 @@ const Header = ({ toggleSidebar }) => {
                     return;
                   }
                   setProfileOpen(false);
-                  navigate('/settings');
+                  navigate('/profile');
                 }}
                 className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
               >
                 <User size={18} className="text-slate-400" />
                 <span>My Profile</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setProfileOpen(false);
+                  navigate('/settings');
+                }}
+                className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+              >
+                <SettingsIcon size={18} className="text-slate-400" />
+                <span>Settings</span>
               </button>
 
               <button

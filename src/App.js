@@ -11,6 +11,7 @@ import Starred from './pages/routes/Starred';
 import Trash from './pages/routes/Trash';
 import SharedFiles from './pages/routes/SharedFiles';
 import Settings from './pages/routes/Settings';
+import Profile from './pages/routes/Profile';
 import Login from './pages/Auth/Login';
 import Register from './pages/Auth/Register';
 import { ToastProvider } from './contexts/ToastContext';
@@ -148,6 +149,7 @@ const AppInit = () => {
             <Route path="shared_files" element={<SharedFiles />} />
             <Route path="shared_files/:folderId" element={<SharedFiles />} />
             <Route path="trash" element={<Trash />} />
+            <Route path="profile" element={<Profile />} />
             <Route path="settings" element={<Settings />} />
           </Route>
         </Routes>

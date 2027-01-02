@@ -18,7 +18,11 @@ import {
   TrendingUp,
   Calendar,
   Layers,
-  FileCode2
+  FileCode2,
+  Clock,
+  Copy,
+  FolderOpen,
+  ShieldCheck
 } from 'lucide-react';
 import { setTelegramStatus } from '../../store/authSlice';
 import TelegramConnect from '../Auth/TelegramConnect';
@@ -86,6 +90,22 @@ const StorageDonutChart = ({ breakdown, usedBytes, totalFiles }) => {
   );
 };
 
+const SIZE_COLORS = [
+  'from-cyan-500 to-sky-400',
+  'from-blue-500 to-indigo-400',
+  'from-violet-500 to-purple-400',
+  'from-fuchsia-500 to-pink-400',
+  'from-amber-500 to-[#D4FF24]'
+];
+
+const AGE_COLORS = [
+  { dot: 'bg-[#D4FF24]', bar: 'bg-[#D4FF24]' },
+  { dot: 'bg-emerald-400', bar: 'bg-emerald-400' },
+  { dot: 'bg-sky-400', bar: 'bg-sky-400' },
+  { dot: 'bg-violet-400', bar: 'bg-violet-400' },
+  { dot: 'bg-slate-400', bar: 'bg-slate-400' }
+];
+
 const EMPTY_DATA = {
   telegramConnected: false,
   user: null,
@@ -96,6 +116,34 @@ const EMPTY_DATA = {
   categoryBreakdown: [],
   uploadActivity: [],
   monthlyActivity: [],
+  sizeDistribution: [],
+  fileAgeBreakdown: [],
+  uploadHeatmap: [],
+  activityInsights: {
+    activeDays84: 0,
+    currentStreakDays: 0,
+    busiestDay: null,
+    peakHourLabel: '—',
+    busiestWeekday: null
+  },
+  weekdayDistribution: [],
+  duplicateSummary: {
+    groupCount: 0,
+    extraFilesCount: 0,
+    reclaimableBytes: 0,
+    groups: []
+  },
+  driveHealth: {
+    rootFilesCount: 0,
+    organizedFilesCount: 0,
+    organizedPercent: 100,
+    emptyFoldersCount: 0,
+    favouritedPercent: 0,
+    binSharePercent: 0,
+    oldestFileDate: null,
+    newestFileDate: null,
+    sharePermissions: { canDownload: 0, canUpload: 0, viewOnly: 0 }
+  },
   storageStats: {
     totalFiles: 0,
     totalFolders: 0,
@@ -122,6 +170,7 @@ const Dashboard = () => {
   const [previewFile, setPreviewFile] = useState(null);
   const [hoveredDay, setHoveredDay] = useState(null);
   const [hoveredMonth, setHoveredMonth] = useState(null);
+  const [hoveredWeekday, setHoveredWeekday] = useState(null);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
@@ -232,6 +281,23 @@ const Dashboard = () => {
   const weekDiffLabel = stats.filesAddedLastWeek > 0
     ? `${weekDiff >= 0 ? '+' : ''}${Math.round((weekDiff / stats.filesAddedLastWeek) * 100)}% vs last week`
     : `${stats.filesAddedThisWeek} added this week`;
+
+  // New analytics derivations
+  const sizeDist = data.sizeDistribution || [];
+  const maxSizeBucketBytes = Math.max(...sizeDist.map(b => b.bytes || 0), 1);
+  const ageBreakdown = data.fileAgeBreakdown || [];
+  const insights = data.activityInsights || EMPTY_DATA.activityInsights;
+  const weekdays = data.weekdayDistribution || [];
+  const maxWeekdayCount = Math.max(...weekdays.map(w => w.count || 0), 1);
+  const dup = data.duplicateSummary || EMPTY_DATA.duplicateSummary;
+  const health = {
+    ...EMPTY_DATA.driveHealth,
+    ...(data.driveHealth || {}),
+    sharePermissions: {
+      ...EMPTY_DATA.driveHealth.sharePermissions,
+      ...(data.driveHealth?.sharePermissions || {})
+    }
+  };
 
   return (
     <div className="h-full pb-6 space-y-6">
@@ -606,6 +672,260 @@ const Dashboard = () => {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      </div>
+
+      {/* File Size Distribution + File Age Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* File Size Distribution */}
+        <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="flex items-center justify-between mb-5">
+            <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
+              <HardDrive size={18} className="text-fuchsia-400" />
+              File Size Distribution
+            </h3>
+            <span className="text-xs text-slate-500 dark:text-slate-400">By storage share</span>
+          </div>
+
+          <div className="space-y-3.5">
+            {sizeDist.map((bucket, idx) => {
+              const barWidth = bucket.bytes > 0 ? Math.max(4, Math.round((bucket.bytes / maxSizeBucketBytes) * 100)) : 0;
+              return (
+                <div key={bucket.key} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {bucket.label}
+                      <span className="ml-1.5 text-slate-400 font-normal">
+                        ({bucket.count} file{bucket.count === 1 ? '' : 's'})
+                      </span>
+                    </span>
+                    <span className="tabular-nums font-semibold text-slate-600 dark:text-slate-300">
+                      {formatBytes(bucket.bytes)}
+                      <span className="ml-1.5 text-[10px] text-slate-400 font-medium">{bucket.percent}%</span>
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-r ${SIZE_COLORS[idx % SIZE_COLORS.length]} transition-all duration-500`}
+                      style={{ width: `${barWidth}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* File Age Breakdown */}
+        <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+          <div className="flex items-center justify-between mb-5">
+            <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
+              <Clock size={18} className="text-emerald-400" />
+              File Age Breakdown
+            </h3>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {health.oldestFileDate ? `Since ${formatDate(health.oldestFileDate)}` : 'No files'}
+            </span>
+          </div>
+
+          {/* Stacked proportion bar */}
+          <div className="h-3.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex mb-5">
+            {ageBreakdown.map((bucket, idx) =>
+              bucket.percent > 0 ? (
+                <div
+                  key={bucket.key}
+                  className={`${AGE_COLORS[idx % AGE_COLORS.length].bar} h-full transition-all duration-500`}
+                  style={{ width: `${bucket.percent}%` }}
+                  title={`${bucket.label}: ${bucket.count} files (${bucket.percent}%)`}
+                />
+              ) : null
+            )}
+          </div>
+
+          <div className="space-y-2.5 flex-1">
+            {ageBreakdown.map((bucket, idx) => (
+              <div key={bucket.key} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0">
+                <span className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
+                  <span className={`w-2.5 h-2.5 rounded-full ${AGE_COLORS[idx % AGE_COLORS.length].dot}`} />
+                  {bucket.label}
+                </span>
+                <div className="flex items-center gap-3 tabular-nums">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {bucket.count} file{bucket.count === 1 ? '' : 's'}
+                  </span>
+                  <span className="text-slate-700 dark:text-slate-200 font-semibold w-16 text-right">
+                    {formatBytes(bucket.bytes)}
+                  </span>
+                  <span className="text-[10px] font-semibold text-slate-400 w-10 text-right">
+                    {bucket.percent}%
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Storage Hygiene & Duplicates + Weekday Upload Pattern */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Drive Health, Organization & Duplicates */}
+        <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
+              <ShieldCheck size={18} className="text-emerald-400" />
+              Drive Health & Hygiene
+            </h3>
+            <span className="text-xs font-semibold text-emerald-500">
+              {health.organizedPercent}% organized
+            </span>
+          </div>
+
+          {/* Mini Health Metrics */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-1">
+                <FolderOpen size={10} /> Root Files
+              </p>
+              <p className="text-base font-bold text-slate-800 dark:text-white mt-1 tabular-nums">
+                {health.rootFilesCount}
+              </p>
+            </div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">
+                Empty Folders
+              </p>
+              <p className="text-base font-bold text-slate-800 dark:text-white mt-1 tabular-nums">
+                {health.emptyFoldersCount}
+              </p>
+            </div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">
+                Favourited
+              </p>
+              <p className="text-base font-bold text-amber-500 mt-1 tabular-nums">
+                {health.favouritedPercent}%
+              </p>
+            </div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">
+                Bin Share
+              </p>
+              <p className="text-base font-bold text-rose-400 mt-1 tabular-nums">
+                {health.binSharePercent}%
+              </p>
+            </div>
+          </div>
+
+          {/* Sharing Permissions Snapshot */}
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="text-slate-500 dark:text-slate-400 font-medium">Shared by you:</span>
+            <span className="px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20 font-medium">
+              {health.sharePermissions.canDownload} download
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
+              {health.sharePermissions.canUpload} upload
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400 border border-slate-500/20 font-medium">
+              {health.sharePermissions.viewOnly} view-only
+            </span>
+          </div>
+
+          {/* Potential Duplicates */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3.5">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <Copy size={13} className={dup.groupCount > 0 ? 'text-amber-400' : 'text-emerald-400'} />
+                Potential Duplicates
+              </span>
+              {dup.groupCount > 0 ? (
+                <span className="text-[11px] font-semibold text-amber-500 tabular-nums">
+                  {dup.extraFilesCount} extra · {formatBytes(dup.reclaimableBytes)}
+                </span>
+              ) : (
+                <span className="text-[11px] font-medium text-emerald-500">All clean</span>
+              )}
+            </div>
+
+            {dup.groupCount === 0 ? (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                No duplicate filenames with matching sizes detected.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {dup.groups.map((g, idx) => (
+                  <button
+                    key={`${g.name}-${idx}`}
+                    type="button"
+                    onClick={() => openFileAtLocation({ _id: g.sampleId, parentFolderId: g.parentFolderId })}
+                    className="w-full flex items-center justify-between gap-2 text-left text-xs px-2 py-1.5 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
+                  >
+                    <span className="truncate text-slate-700 dark:text-slate-200 font-medium">{g.name}</span>
+                    <span className="shrink-0 text-[10px] font-semibold text-amber-500 tabular-nums">
+                      ×{g.count} · {formatBytes(g.reclaimableBytes)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Activity by Day of Week */}
+        <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
+              <BarChart3 size={18} className="text-violet-400" />
+              Uploads by Weekday
+            </h3>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {insights.busiestWeekday
+                ? `Most active: ${insights.busiestWeekday.label}`
+                : 'No activity yet'}
+            </span>
+          </div>
+
+          <div className="flex-1 flex items-end justify-between gap-2 sm:gap-3 min-h-[190px] pt-6 px-1">
+            {weekdays.map((wd) => {
+              const ratio = (wd.count || 0) / maxWeekdayCount;
+              const isPeak = insights.busiestWeekday && insights.busiestWeekday.day === wd.day && wd.count > 0;
+              const barPct = wd.count > 0 ? Math.max(8, Math.round(ratio * 100)) : 3;
+              const isHovered = hoveredWeekday === wd.day;
+
+              return (
+                <div
+                  key={wd.day}
+                  className="flex-1 flex flex-col items-center h-full justify-end group relative"
+                  onMouseEnter={() => setHoveredWeekday(wd.day)}
+                  onMouseLeave={() => setHoveredWeekday(null)}
+                >
+                  {isHovered && (
+                    <div className="absolute -top-2 -translate-y-full px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-[10px] font-medium whitespace-nowrap shadow-xl border border-slate-700 z-10 pointer-events-none">
+                      <div className="font-bold">{wd.label}</div>
+                      <div className="text-slate-300">
+                        {wd.count} file{wd.count === 1 ? '' : 's'} · {formatBytes(wd.bytes)}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="w-full max-w-[40px] h-36 flex items-end rounded-t-lg bg-slate-100 dark:bg-slate-800/50 overflow-hidden">
+                    <div
+                      className={`w-full rounded-t-lg transition-all duration-300 ${
+                        isPeak
+                          ? 'bg-gradient-to-t from-violet-600 to-[#D4FF24]'
+                          : wd.count > 0
+                            ? 'bg-gradient-to-t from-violet-600/80 to-purple-400/90 group-hover:brightness-110'
+                            : 'bg-slate-200 dark:bg-slate-700/60'
+                      }`}
+                      style={{ height: `${barPct}%` }}
+                    />
+                  </div>
+                  <span className={`text-[11px] font-medium mt-2 ${isPeak ? 'text-[#D4FF24] font-bold' : 'text-slate-500 dark:text-slate-400'}`}>
+                    {wd.label}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
