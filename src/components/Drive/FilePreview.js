@@ -350,6 +350,9 @@ export const FileRowIcon = ({ file, vaultToken = null }) => {
 export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStarChange, vaultToken = null }) => {
   const [imgLoading, setImgLoading] = useState(true);
   const [imgError, setImgError] = useState(false);
+  const [videoLoading, setVideoLoading] = useState(true);
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoError, setVideoError] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(true);
   const [isStarred, setIsStarred] = useState(Boolean(file?.isStarred));
   const [starBusy, setStarBusy] = useState(false);
@@ -414,6 +417,9 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
   useEffect(() => {
     setImgLoading(true);
     setImgError(false);
+    setVideoLoading(true);
+    setVideoReady(false);
+    setVideoError(false);
     setPdfLoading(true);
     setIsStarred(Boolean(file?.isStarred));
     setZoom(1);
@@ -673,13 +679,69 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
             )}
           </div>
         ) : meta.type === 'video' ? (
-          <video
+          <div
             onClick={(e) => e.stopPropagation()}
-            src={viewUrl}
-            controls
-            autoPlay
-            className="max-w-full max-h-[80vh] rounded-xl shadow-2xl bg-black"
-          />
+            className={`relative flex items-center justify-center w-full max-w-5xl ${
+              videoError
+                ? ''
+                : 'aspect-video max-h-[80vh] bg-black rounded-2xl overflow-hidden border border-white/10 shadow-2xl'
+            }`}
+          >
+            {videoError ? (
+              <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl flex flex-col items-center max-w-md w-full shadow-2xl text-center">
+                <div className={`w-16 h-16 rounded-2xl ${meta.glow} flex items-center justify-center mb-4 border ${meta.pill}`}>
+                  <Film className={`w-8 h-8 ${meta.iconColor}`} />
+                </div>
+                <h3 className="text-white font-semibold text-lg truncate max-w-full mb-1">{file.name}</h3>
+                <p className="text-slate-400 text-xs sm:text-sm mb-4">
+                  Your browser cannot decode this video codec directly ({meta.ext}). Download to play in full original quality.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleDownload(file)}
+                  className="px-6 py-2.5 bg-primary-500 hover:bg-primary-600 text-white rounded-xl font-medium transition-colors shadow-lg flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" /> Download Video
+                </button>
+              </div>
+            ) : (
+              <>
+                {videoLoading && (
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-10 bg-black/55 backdrop-blur-[2px]">
+                    <CloudLoader size="md" text={!videoReady ? 'Loading video...' : undefined} />
+                  </div>
+                )}
+                <video
+                  key={fileId}
+                  src={viewUrl}
+                  controls={videoReady}
+                  autoPlay
+                  playsInline
+                  preload="metadata"
+                  onLoadedData={() => {
+                    setVideoReady(true);
+                    setVideoLoading(false);
+                  }}
+                  onCanPlay={() => {
+                    setVideoReady(true);
+                    setVideoLoading(false);
+                  }}
+                  onPlaying={() => {
+                    setVideoReady(true);
+                    setVideoLoading(false);
+                  }}
+                  onWaiting={() => setVideoLoading(true)}
+                  onError={() => {
+                    setVideoLoading(false);
+                    setVideoError(true);
+                  }}
+                  className={`w-full h-full object-contain bg-black transition-opacity duration-300 ${
+                    videoReady ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              </>
+            )}
+          </div>
         ) : meta.type === 'audio' ? (
           <div 
             onClick={(e) => e.stopPropagation()}
