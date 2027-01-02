@@ -4,7 +4,7 @@ const CreditFooter = ({ variant = 'default' }) => {
   if (variant === 'overlay') {
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-5 sm:bottom-7 flex justify-center px-4 z-10">
-        <p className="text-[11px] sm:text-xs font-medium tracking-wide text-white/75 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
+        <p className="credit-overlay-reveal text-[11px] sm:text-xs font-medium tracking-wide text-white/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
           Design and develop by{' '}
           <span className="font-semibold bg-clip-text text-transparent bg-gradient-to-r from-sky-300 to-[#D4FF24]">
             Jainil
