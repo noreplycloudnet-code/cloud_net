@@ -11,14 +11,49 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
   const [userName, setUserName] = useState(() => Method.getCurrentUserName());
   const { isVaultOpen, openVault, lockVault } = useVault() || {};
   const logoTapRef = useRef({ count: 0, timer: null });
+  const logoLongPressRef = useRef({ timer: null, triggered: false });
+
+  useEffect(() => {
+    const tapRef = logoTapRef.current;
+    const pressRef = logoLongPressRef.current;
+    return () => {
+      if (tapRef.timer) clearTimeout(tapRef.timer);
+      if (pressRef.timer) clearTimeout(pressRef.timer);
+    };
+  }, []);
+
+  const triggerOpenVault = () => {
+    if (logoTapRef.current.timer) clearTimeout(logoTapRef.current.timer);
+    logoTapRef.current.count = 0;
+    if (setMobileOpen) setMobileOpen(false);
+    if (openVault) openVault();
+  };
+
+  const startLogoPress = () => {
+    logoLongPressRef.current.triggered = false;
+    if (logoLongPressRef.current.timer) clearTimeout(logoLongPressRef.current.timer);
+    logoLongPressRef.current.timer = setTimeout(() => {
+      logoLongPressRef.current.triggered = true;
+      triggerOpenVault();
+    }, 800);
+  };
+
+  const endLogoPress = () => {
+    if (logoLongPressRef.current.timer) {
+      clearTimeout(logoLongPressRef.current.timer);
+      logoLongPressRef.current.timer = null;
+    }
+  };
 
   const handleLogoTap = () => {
+    if (logoLongPressRef.current.triggered) {
+      logoLongPressRef.current.triggered = false;
+      return;
+    }
     logoTapRef.current.count += 1;
     if (logoTapRef.current.timer) clearTimeout(logoTapRef.current.timer);
     if (logoTapRef.current.count >= 5) {
-      logoTapRef.current.count = 0;
-      if (setMobileOpen) setMobileOpen(false);
-      if (openVault) openVault();
+      triggerOpenVault();
       return;
     }
     logoTapRef.current.timer = setTimeout(() => {
@@ -91,6 +126,13 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
       <div className={`h-16 flex items-center border-b border-slate-200 dark:border-slate-800 transition-all duration-300 ${isOpen ? 'px-6 justify-between' : 'px-0 justify-center'}`}>
         <div
           onClick={handleLogoTap}
+          onTouchStart={startLogoPress}
+          onTouchEnd={endLogoPress}
+          onTouchCancel={endLogoPress}
+          onMouseDown={startLogoPress}
+          onMouseUp={endLogoPress}
+          onMouseLeave={endLogoPress}
+          onContextMenu={(e) => e.preventDefault()}
           className={`flex items-center gap-2 select-none ${isOpen ? '' : 'justify-center w-full'}`}
         >
           <img src="/logo-icon.png" alt="Cloud.net Icon" className="h-8 w-auto flex-shrink-0" draggable={false} />
@@ -99,23 +141,13 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
           )}
         </div>
         {isOpen && (
-          <>
-            <button
-              onClick={() => setIsPinned(!isPinned)}
-              className="hidden lg:inline-flex text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-              title={isPinned ? "Unpin sidebar" : "Pin sidebar"}
-            >
-              {isPinned ? <Icons.CircleDot size={18} /> : <Icons.Circle size={18} />}
-            </button>
-            <button
-              onClick={() => setMobileOpen(false)}
-              className="lg:hidden p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-              title="Close menu"
-              aria-label="Close menu"
-            >
-              <Icons.X size={20} />
-            </button>
-          </>
+          <button
+            onClick={() => setIsPinned(!isPinned)}
+            className="hidden lg:inline-flex text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+            title={isPinned ? "Unpin sidebar" : "Pin sidebar"}
+          >
+            {isPinned ? <Icons.CircleDot size={18} /> : <Icons.Circle size={18} />}
+          </button>
         )}
       </div>
 

@@ -34,9 +34,7 @@ const Header = ({ toggleSidebar }) => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const isDark = useSelector(state => state.theme.mode === 'dark');
-  const { openVault, isVaultOpen, lockVault } = useVault() || {};
-  const longPressTimerRef = useRef(null);
-  const longPressTriggeredRef = useRef(false);
+  const { isVaultOpen, lockVault } = useVault() || {};
 
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -135,23 +133,6 @@ const Header = ({ toggleSidebar }) => {
   }, [searchOpen]);
 
   const userInitials = Method.getInitials(userName);
-
-  const startProfilePress = () => {
-    longPressTriggeredRef.current = false;
-    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
-    longPressTimerRef.current = setTimeout(() => {
-      longPressTriggeredRef.current = true;
-      setProfileOpen(false);
-      if (openVault) openVault();
-    }, 800);
-  };
-
-  const endProfilePress = () => {
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  };
 
   const handleLogoutClick = () => {
     setLogoutVisible(true);
@@ -451,22 +432,7 @@ const Header = ({ toggleSidebar }) => {
       <div className="flex items-center gap-1 sm:gap-4 ml-2 sm:ml-6 shrink-0 relative">
         <div
           className="h-8 w-8 bg-primary-500 text-white rounded-full flex items-center justify-center cursor-pointer shadow-sm relative z-50 ring-2 ring-primary-500/20 hover:ring-[#D4FF24]/60 transition-all select-none"
-          onTouchStart={startProfilePress}
-          onTouchEnd={endProfilePress}
-          onTouchCancel={endProfilePress}
-          onMouseDown={startProfilePress}
-          onMouseUp={endProfilePress}
-          onMouseLeave={endProfilePress}
-          onContextMenu={(e) => {
-            if (longPressTriggeredRef.current) e.preventDefault();
-          }}
-          onClick={() => {
-            if (longPressTriggeredRef.current) {
-              longPressTriggeredRef.current = false;
-              return;
-            }
-            setProfileOpen(!profileOpen);
-          }}
+          onClick={() => setProfileOpen(!profileOpen)}
           title={userName || undefined}
         >
           {userInitials ? (
