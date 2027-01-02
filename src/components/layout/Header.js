@@ -34,7 +34,32 @@ const Header = ({ toggleSidebar }) => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const isDark = useSelector(state => state.theme.mode === 'dark');
-  const { isVaultOpen, lockVault } = useVault() || {};
+  const { openVault, isVaultOpen, lockVault } = useVault() || {};
+  const myProfilePressRef = useRef({ timer: null, triggered: false });
+
+  useEffect(() => {
+    const pressRef = myProfilePressRef.current;
+    return () => {
+      if (pressRef.timer) clearTimeout(pressRef.timer);
+    };
+  }, []);
+
+  const startMyProfilePress = () => {
+    myProfilePressRef.current.triggered = false;
+    if (myProfilePressRef.current.timer) clearTimeout(myProfilePressRef.current.timer);
+    myProfilePressRef.current.timer = setTimeout(() => {
+      myProfilePressRef.current.triggered = true;
+      setProfileOpen(false);
+      if (openVault) openVault();
+    }, 800);
+  };
+
+  const endMyProfilePress = () => {
+    if (myProfilePressRef.current.timer) {
+      clearTimeout(myProfilePressRef.current.timer);
+      myProfilePressRef.current.timer = null;
+    }
+  };
 
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -450,7 +475,18 @@ const Header = ({ toggleSidebar }) => {
             />
             <div className="absolute right-0 top-10 mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 py-2 z-50 overflow-hidden">
               <button
+                onTouchStart={startMyProfilePress}
+                onTouchEnd={endMyProfilePress}
+                onTouchCancel={endMyProfilePress}
+                onMouseDown={startMyProfilePress}
+                onMouseUp={endMyProfilePress}
+                onMouseLeave={endMyProfilePress}
+                onContextMenu={(e) => e.preventDefault()}
                 onClick={() => {
+                  if (myProfilePressRef.current.triggered) {
+                    myProfilePressRef.current.triggered = false;
+                    return;
+                  }
                   setProfileOpen(false);
                   navigate('/settings');
                 }}
