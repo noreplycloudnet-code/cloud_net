@@ -353,6 +353,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
   const [videoLoading, setVideoLoading] = useState(true);
   const [videoReady, setVideoReady] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [videoNoFrame, setVideoNoFrame] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(true);
   const [isStarred, setIsStarred] = useState(Boolean(file?.isStarred));
   const [starBusy, setStarBusy] = useState(false);
@@ -420,6 +421,7 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
     setVideoLoading(true);
     setVideoReady(false);
     setVideoError(false);
+    setVideoNoFrame(false);
     setPdfLoading(true);
     setIsStarred(Boolean(file?.isStarred));
     setZoom(1);
@@ -711,6 +713,19 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
                     <CloudLoader size="md" text={!videoReady ? 'Loading video...' : undefined} />
                   </div>
                 )}
+                {videoNoFrame && videoReady && !videoLoading && (
+                  <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-900/90 border border-amber-500/30 text-amber-300 text-xs shadow-xl">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>Video codec ({meta.ext}) may not render in Chrome.</span>
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(file)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold transition-colors cursor-pointer shrink-0"
+                    >
+                      Download
+                    </button>
+                  </div>
+                )}
                 <video
                   key={fileId}
                   src={viewUrl}
@@ -718,18 +733,29 @@ export const FilePreviewModal = ({ file, onClose, onNavigate, onDownload, onStar
                   autoPlay
                   playsInline
                   preload="metadata"
-                  onLoadedData={() => {
+                  onLoadedMetadata={(e) => {
                     setVideoReady(true);
                     setVideoLoading(false);
+                    if (e.currentTarget.videoWidth === 0) {
+                      setVideoNoFrame(true);
+                    }
                   }}
-                  onCanPlay={() => {
+                  onLoadedData={(e) => {
                     setVideoReady(true);
                     setVideoLoading(false);
+                    setVideoNoFrame(e.currentTarget.videoWidth === 0);
                   }}
-                  onPlaying={() => {
+                  onCanPlay={(e) => {
                     setVideoReady(true);
                     setVideoLoading(false);
+                    if (e.currentTarget.videoWidth > 0) setVideoNoFrame(false);
                   }}
+                  onPlaying={(e) => {
+                    setVideoReady(true);
+                    setVideoLoading(false);
+                    if (e.currentTarget.videoWidth > 0) setVideoNoFrame(false);
+                  }}
+                  onPause={() => setVideoLoading(false)}
                   onWaiting={() => setVideoLoading(true)}
                   onError={() => {
                     setVideoLoading(false);
