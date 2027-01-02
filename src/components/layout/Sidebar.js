@@ -201,10 +201,6 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
         {isOpen && (
           <div className="overflow-hidden">
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{userName || 'My Account'}</p>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#D4FF24] shadow-xs"></span>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">Free Plan</p>
-            </div>
           </div>
         )}
       </div>
