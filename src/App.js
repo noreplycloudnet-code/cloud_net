@@ -18,13 +18,13 @@ import { ToastProvider } from './contexts/ToastContext';
 import { UploadProvider } from './contexts/UploadContext';
 import { VaultProvider } from './contexts/VaultContext';
 import { API, Method } from "./config/Init.js";
-import './config/Methods.css'; 
+import './config/Methods.css';
 
 function ProtectedRoute({ children }) {
   const location = useLocation();
   const path = location.pathname || "/";
   if (Method.isPermissionBypassPath(path)) return children;
-  
+
   const permissions = Method.getPermissions();
   if (!permissions || !permissions.length) return <Navigate to="/login" replace />;
 
@@ -52,15 +52,8 @@ function AppLoader() {
   );
 }
 
-const SPLASH_DURATION_MS = 10000;
-const SPLASH_MAX_WAIT_MS = 15000; // Hard safety cap so splash can never stay stuck
-
-const getSplashAssetUrl = () => {
-  if (typeof window === 'undefined') return '/splash_landscape.gif';
-  return window.matchMedia('(max-width: 767px)').matches
-    ? '/splash_portrait.gif'
-    : '/splash_landscape.gif';
-};
+const SPLASH_ASSET_URL = '/splash.mp4';
+const SPLASH_FALLBACK_MAX_MS = 60000; // Only used if metadata never loads so splash can never hang forever
 
 const AppInit = () => {
   const dispatch = useDispatch();
@@ -68,13 +61,14 @@ const AppInit = () => {
   const splashBlobRef = React.useRef(null);
   const splashObjectUrlRef = React.useRef(null);
   const splashPreloadPromiseRef = React.useRef(null);
+  const splashVideoRef = React.useRef(null);
 
   const isAuthPage = typeof window !== 'undefined' && (
-    window.location.pathname.startsWith('/login') || 
+    window.location.pathname.startsWith('/login') ||
     window.location.pathname.startsWith('/register')
   );
   const authData = typeof document !== 'undefined' ? (
-    Method.getCookie("authdata") || 
+    Method.getCookie("authdata") ||
     (localStorage.getItem('cloudnet_remember_me') === 'true' && localStorage.getItem('token') ? { token: localStorage.getItem('token') } : null)
   ) : null;
   const shouldRefreshSession = !isAuthPage && Boolean(authData);
@@ -92,8 +86,7 @@ const AppInit = () => {
     if (splashBlobRef.current) return Promise.resolve(splashBlobRef.current);
     if (splashPreloadPromiseRef.current) return splashPreloadPromiseRef.current;
 
-    const url = getSplashAssetUrl();
-    const promise = fetch(url, { cache: 'force-cache' })
+    const promise = fetch(SPLASH_ASSET_URL, { cache: 'force-cache' })
       .then((res) => (res.ok ? res.blob() : null))
       .then((blob) => {
         if (blob) {
@@ -112,33 +105,30 @@ const AppInit = () => {
 
   const hasAuthData = Boolean(authData);
 
-  // Preload matching splash GIF in the background while on /login or /register
+  // Preload lightweight splash.mp4 (1.43 MB) in background while on /login or /register
   useEffect(() => {
     if (!isAuthPage && hasAuthData) return;
     preloadSplashAsset();
   }, [isAuthPage, hasAuthData, preloadSplashAsset]);
 
+  const dismissSplash = React.useCallback(() => {
+    if (splashTimerRef.current) {
+      clearTimeout(splashTimerRef.current);
+      splashTimerRef.current = null;
+    }
+    setShowSplash(false);
+    if (splashObjectUrlRef.current) {
+      URL.revokeObjectURL(splashObjectUrlRef.current);
+      splashObjectUrlRef.current = null;
+    }
+  }, []);
+
   // Listen for post-login splash trigger and unauthorized / 401 dismissal
   useEffect(() => {
-    const clearSplashTimer = () => {
-      if (splashTimerRef.current) {
-        clearTimeout(splashTimerRef.current);
-        splashTimerRef.current = null;
-      }
-    };
-
-    const revokeSplashObjectUrl = () => {
-      if (splashObjectUrlRef.current) {
-        URL.revokeObjectURL(splashObjectUrlRef.current);
-        splashObjectUrlRef.current = null;
-      }
-    };
-
     const handleShowSplash = async () => {
-      clearSplashTimer();
-      revokeSplashObjectUrl();
+      dismissSplash();
 
-      // Use preloaded in-memory Blob URL for instant playback from frame 0
+      // Use preloaded in-memory Blob URL for instant playback from 0s
       let blob = splashBlobRef.current;
       if (!blob) {
         blob = await preloadSplashAsset();
@@ -149,57 +139,48 @@ const AppInit = () => {
         splashObjectUrlRef.current = objUrl;
         setSplashSrc(objUrl);
       } else {
-        setSplashSrc(getSplashAssetUrl());
+        setSplashSrc(SPLASH_ASSET_URL);
       }
 
       setSplashKey(Date.now());
       setShowSplash(true);
 
-      // Hard safety cap so splash can never stay stuck if onLoad is delayed
-      splashTimerRef.current = setTimeout(() => {
-        splashTimerRef.current = null;
-        setShowSplash(false);
-        revokeSplashObjectUrl();
-      }, SPLASH_MAX_WAIT_MS);
+      // Temporary fallback only until onLoadedMetadata reads the video's actual duration
+      splashTimerRef.current = setTimeout(dismissSplash, SPLASH_FALLBACK_MAX_MS);
     };
 
     const handleUnauthorized = () => {
-      clearSplashTimer();
-      setShowSplash(false);
-      revokeSplashObjectUrl();
+      dismissSplash();
     };
 
     window.addEventListener('cloudnet:show-splash', handleShowSplash);
     window.addEventListener('cloudnet:unauthorized', handleUnauthorized);
     return () => {
-      clearSplashTimer();
-      revokeSplashObjectUrl();
+      dismissSplash();
       window.removeEventListener('cloudnet:show-splash', handleShowSplash);
       window.removeEventListener('cloudnet:unauthorized', handleUnauthorized);
     };
-  }, [preloadSplashAsset]);
+  }, [preloadSplashAsset, dismissSplash]);
 
-  const handleSplashLoaded = () => {
+  // Match splash close timer to the video's exact duration (+ small buffer; onEnded closes instantly)
+  const handleSplashMetadata = (e) => {
+    const durationSec = e?.currentTarget?.duration;
+    if (!Number.isFinite(durationSec) || durationSec <= 0) return;
     if (splashTimerRef.current) {
       clearTimeout(splashTimerRef.current);
     }
-    splashTimerRef.current = setTimeout(() => {
-      splashTimerRef.current = null;
-      setShowSplash(false);
-      if (splashObjectUrlRef.current) {
-        URL.revokeObjectURL(splashObjectUrlRef.current);
-        splashObjectUrlRef.current = null;
-      }
-    }, SPLASH_DURATION_MS);
+    splashTimerRef.current = setTimeout(dismissSplash, Math.ceil(durationSec * 1000) + 250);
   };
 
-  const handleSplashError = () => {
-    if (splashTimerRef.current) {
-      clearTimeout(splashTimerRef.current);
-      splashTimerRef.current = null;
+  // Ensure autoplay starts cleanly once mounted
+  useEffect(() => {
+    if (!showSplash || !splashVideoRef.current) return;
+    const vid = splashVideoRef.current;
+    const playPromise = vid.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => { });
     }
-    setShowSplash(false);
-  };
+  }, [showSplash, splashKey]);
 
   // Silently refresh session data on reload without blocking the UI with the splash
   useEffect(() => {
@@ -212,40 +193,45 @@ const AppInit = () => {
   return (
     <>
       {showSplash && splashSrc && (
-        <div className="fixed inset-0 z-[99999] bg-[#030407] transition-colors">
-          <img
+        <div className="fixed inset-0 z-[99999] bg-[#030407] flex items-center justify-center">
+          <video
             key={splashKey}
+            ref={splashVideoRef}
             src={splashSrc}
-            alt="Cloud.net Splash"
-            onLoad={handleSplashLoaded}
-            onError={handleSplashError}
+            autoPlay
+            muted
+            playsInline
+            preload="auto"
+            onLoadedMetadata={handleSplashMetadata}
+            onEnded={dismissSplash}
+            onError={dismissSplash}
             className="w-full h-full object-cover"
           />
         </div>
       )}
       <Router>
-      <VaultProvider>
-      <Suspense fallback={<AppLoader />}>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
-            <Route index element={<Dashboard />} />
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="folders" element={<Folders />} />
-            <Route path="folders/:folderId" element={<Folders />} />
-            <Route path="recent" element={<Recent />} />
-            <Route path="starred" element={<Starred />} />
-            <Route path="shared_files" element={<SharedFiles />} />
-            <Route path="shared_files/:folderId" element={<SharedFiles />} />
-            <Route path="trash" element={<Trash />} />
-            <Route path="profile" element={<Profile />} />
-            <Route path="settings" element={<Settings />} />
-          </Route>
-        </Routes>
-      </Suspense>
-      </VaultProvider>
-    </Router>
+        <VaultProvider>
+          <Suspense fallback={<AppLoader />}>
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
+                <Route index element={<Dashboard />} />
+                <Route path="dashboard" element={<Dashboard />} />
+                <Route path="folders" element={<Folders />} />
+                <Route path="folders/:folderId" element={<Folders />} />
+                <Route path="recent" element={<Recent />} />
+                <Route path="starred" element={<Starred />} />
+                <Route path="shared_files" element={<SharedFiles />} />
+                <Route path="shared_files/:folderId" element={<SharedFiles />} />
+                <Route path="trash" element={<Trash />} />
+                <Route path="profile" element={<Profile />} />
+                <Route path="settings" element={<Settings />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </VaultProvider>
+      </Router>
     </>
   );
 };
