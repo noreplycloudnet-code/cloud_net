@@ -9,6 +9,7 @@ import { setTelegramStatus } from '../../store/authSlice';
 import { API, Method } from '../../config/Init';
 import PrivateVault from '../../pages/routes/PrivateVault';
 import TelegramConnect from '../../pages/Auth/TelegramConnect';
+import CreditFooter from '../Common/CreditFooter';
 
 const DashboardLayout = () => {
   const dispatch = useDispatch();
@@ -66,6 +67,7 @@ const DashboardLayout = () => {
             {isVaultOpen && vaultToken ? <PrivateVault /> : <Outlet />}
           </div>
         </main>
+        <CreditFooter />
       </div>
 
       <TelegramConnect

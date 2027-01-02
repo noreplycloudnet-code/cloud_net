@@ -4,6 +4,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { setCredentials } from '../../store/authSlice';
 import { API, Method } from '../../config/Init';
 import { useToast } from '../../contexts/ToastContext';
+import CreditFooter from '../../components/Common/CreditFooter';
 import { Eye, EyeOff } from 'lucide-react';
 
 const Login = () => {
@@ -443,6 +444,7 @@ const Login = () => {
             </form>
           )}
         </div>
+        <CreditFooter variant="floating" />
       </div>
     </>
   );

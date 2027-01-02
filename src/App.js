@@ -15,6 +15,7 @@ import Profile from './pages/routes/Profile';
 import Login from './pages/Auth/Login';
 import Register from './pages/Auth/Register';
 import { ToastProvider } from './contexts/ToastContext';
+import CreditFooter from './components/Common/CreditFooter';
 import { UploadProvider } from './contexts/UploadContext';
 import { VaultProvider } from './contexts/VaultContext';
 import { API, Method } from "./config/Init.js";
@@ -52,8 +53,16 @@ function AppLoader() {
   );
 }
 
-const SPLASH_ASSET_URL = '/splash.mp4';
+const SPLASH_DESKTOP_URL = '/splash.mp4';
+const SPLASH_MOBILE_URL = '/splash_mobile.mp4';
 const SPLASH_FALLBACK_MAX_MS = 60000; // Only used if metadata never loads so splash can never hang forever
+
+const getSplashAssetUrl = () => {
+  if (typeof window === 'undefined') return SPLASH_DESKTOP_URL;
+  return window.matchMedia('(max-width: 767px)').matches
+    ? SPLASH_MOBILE_URL
+    : SPLASH_DESKTOP_URL;
+};
 
 const AppInit = () => {
   const dispatch = useDispatch();
@@ -83,14 +92,19 @@ const AppInit = () => {
   }, [dispatch]);
 
   const preloadSplashAsset = React.useCallback(() => {
-    if (splashBlobRef.current) return Promise.resolve(splashBlobRef.current);
-    if (splashPreloadPromiseRef.current) return splashPreloadPromiseRef.current;
+    const url = getSplashAssetUrl();
+    if (splashBlobRef.current && splashBlobRef.current.url === url) {
+      return Promise.resolve(splashBlobRef.current.blob);
+    }
+    if (splashPreloadPromiseRef.current && splashPreloadPromiseRef.current.url === url) {
+      return splashPreloadPromiseRef.current.promise;
+    }
 
-    const promise = fetch(SPLASH_ASSET_URL, { cache: 'force-cache' })
+    const promise = fetch(url, { cache: 'force-cache' })
       .then((res) => (res.ok ? res.blob() : null))
       .then((blob) => {
         if (blob) {
-          splashBlobRef.current = blob;
+          splashBlobRef.current = { url, blob };
         }
         return blob;
       })
@@ -99,13 +113,13 @@ const AppInit = () => {
         splashPreloadPromiseRef.current = null;
       });
 
-    splashPreloadPromiseRef.current = promise;
+    splashPreloadPromiseRef.current = { url, promise };
     return promise;
   }, []);
 
   const hasAuthData = Boolean(authData);
 
-  // Preload lightweight splash.mp4 (1.43 MB) in background while on /login or /register
+  // Preload matching splash video (mobile: 2.29 MB, desktop: 1.43 MB) while on /login or /register
   useEffect(() => {
     if (!isAuthPage && hasAuthData) return;
     preloadSplashAsset();
@@ -129,7 +143,8 @@ const AppInit = () => {
       dismissSplash();
 
       // Use preloaded in-memory Blob URL for instant playback from 0s
-      let blob = splashBlobRef.current;
+      const targetUrl = getSplashAssetUrl();
+      let blob = splashBlobRef.current?.url === targetUrl ? splashBlobRef.current.blob : null;
       if (!blob) {
         blob = await preloadSplashAsset();
       }
@@ -139,7 +154,7 @@ const AppInit = () => {
         splashObjectUrlRef.current = objUrl;
         setSplashSrc(objUrl);
       } else {
-        setSplashSrc(SPLASH_ASSET_URL);
+        setSplashSrc(targetUrl);
       }
 
       setSplashKey(Date.now());
@@ -193,7 +208,7 @@ const AppInit = () => {
   return (
     <>
       {showSplash && splashSrc && (
-        <div className="fixed inset-0 z-[99999] bg-[#030407] flex items-center justify-center">
+        <div className="fixed inset-0 h-[100dvh] z-[99999] bg-[#030407] flex items-center justify-center overflow-hidden">
           <video
             key={splashKey}
             ref={splashVideoRef}
@@ -207,6 +222,7 @@ const AppInit = () => {
             onError={dismissSplash}
             className="w-full h-full object-cover"
           />
+          <CreditFooter variant="overlay" />
         </div>
       )}
       <Router>
