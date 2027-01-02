@@ -2,25 +2,150 @@ import axios from "axios";
 import { Method, Config } from './Init.js'
 
 
+const REMEMBER_DURATION_MIN = 30 * 24 * 60; // 1 month (30 days)
+const SESSION_DURATION_MIN = 8 * 60;        // 8 hours
+const REMEMBER_DURATION_MS = REMEMBER_DURATION_MIN * 60 * 1000;
+const SESSION_DURATION_MS = SESSION_DURATION_MIN * 60 * 1000;
+
+const isRememberMeEnabled = () => {
+        try {
+                return typeof localStorage !== 'undefined' && localStorage.getItem('cloudnet_remember_me') === 'true';
+        } catch {
+                return false;
+        }
+};
+
+const clearStoredAuth = () => {
+        try {
+                localStorage.removeItem("token");
+                localStorage.removeItem("uid");
+                localStorage.removeItem("unqkey");
+                localStorage.removeItem("cloudnet_token_expires_at");
+                localStorage.removeItem("userSession");
+        } catch (_) {}
+        if (typeof document !== 'undefined') {
+                document.cookie.split(";").forEach(cookie => {
+                        const name = cookie.split("=")[0].trim();
+                        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
+                });
+        }
+};
+
+const getActiveAuthData = () => {
+        let authData = Method.getCookie("authdata");
+
+        if (typeof authData === "string") {
+                try { authData = JSON.parse(authData); }
+                catch { authData = null; }
+        }
+
+        // Enforce frontend session duration (1 month if Remember Me, 8 hours otherwise)
+        if (authData?.expiresAt && Date.now() > Number(authData.expiresAt)) {
+                Method.setCookie("authdata", "", -1);
+                authData = null;
+        }
+
+        // Restore from localStorage only when Remember Me is enabled
+        if (!authData?.token && isRememberMeEnabled()) {
+                const token = localStorage.getItem('token');
+                const uid = localStorage.getItem('uid');
+                const uniqueid = localStorage.getItem('unqkey');
+                const expiresAt = Number(localStorage.getItem('cloudnet_token_expires_at') || 0);
+                if (token && uid && (!expiresAt || Date.now() < expiresAt)) {
+                        const resolvedExpiry = expiresAt || (Date.now() + REMEMBER_DURATION_MS);
+                        authData = { token, uid, uniqueid, expiresAt: resolvedExpiry };
+                        const remainingMin = Math.max(1, Math.ceil((resolvedExpiry - Date.now()) / 60000));
+                        Method.setCookie("authdata", authData, remainingMin);
+                } else if (expiresAt && Date.now() >= expiresAt) {
+                        clearStoredAuth();
+                }
+        }
+
+        return authData?.token ? authData : null;
+};
+
+const saveAuthToken = (headers = {}) => {
+        const newToken = headers?.token || headers?.key;
+        if (!newToken) return;
+
+        let existing = Method.getCookie("authdata");
+        if (typeof existing === "string") {
+                try { existing = JSON.parse(existing); }
+                catch { existing = {}; }
+        }
+        existing = existing || {};
+
+        const remembered = isRememberMeEnabled();
+        const durationMinutes = remembered ? REMEMBER_DURATION_MIN : SESSION_DURATION_MIN;
+        const durationMs = remembered ? REMEMBER_DURATION_MS : SESSION_DURATION_MS;
+        const expiresAt = Date.now() + durationMs;
+
+        const authCookie = {
+                token: newToken,
+                uid: headers?.uid || existing.uid || localStorage.getItem('uid') || "",
+                uniqueid: headers?.unqkey || existing.uniqueid || localStorage.getItem('unqkey') || "",
+                expiresAt
+        };
+        if (existing.name) authCookie.name = existing.name;
+
+        Method.setCookie("authdata", authCookie, durationMinutes);
+
+        if (remembered) {
+                try {
+                        localStorage.setItem('token', newToken);
+                        if (authCookie.uid) localStorage.setItem('uid', authCookie.uid);
+                        if (authCookie.uniqueid) localStorage.setItem('unqkey', authCookie.uniqueid);
+                        localStorage.setItem('cloudnet_token_expires_at', String(expiresAt));
+                } catch (_) {}
+        } else {
+                try {
+                        localStorage.removeItem('token');
+                        localStorage.removeItem('uid');
+                        localStorage.removeItem('unqkey');
+                        localStorage.removeItem('cloudnet_token_expires_at');
+                        localStorage.removeItem('cloudnet_remembered_credentials');
+                } catch (_) {}
+        }
+};
+
+const UNROTATED_PATH_PATTERNS = [
+        /\/login$/i,
+        /\/register$/i,
+        /\/getaccesstoken$/i,
+        /\/telegram\/auth\//i,
+        /\/auth\/2fa\//i,
+        /\/forgot/i,
+        /\/reset/i
+];
+
+const needsRotationQueue = (url = "") => {
+        const cleanUrl = String(url).split("?")[0];
+        return !UNROTATED_PATH_PATTERNS.some((rx) => rx.test(cleanUrl));
+};
+
+let rotationQueue = Promise.resolve();
+
+const releaseQueueSlot = (config) => {
+        if (config && typeof config.__releaseRotation === "function") {
+                const fn = config.__releaseRotation;
+                config.__releaseRotation = null;
+                fn();
+        }
+};
+
 axios.interceptors.request.use(
-        (config) => {
-                let authData = Method.getCookie("authdata");
-
-                if (typeof authData === "string") {
-                        try { authData = JSON.parse(authData); }
-                        catch { authData = {}; }
+        async (config) => {
+                // Serialize authenticated calls so parallel requests always use the latest rotated JWT
+                if (needsRotationQueue(config.url)) {
+                        let release;
+                        const myTurn = new Promise((resolve) => { release = resolve; });
+                        const prev = rotationQueue;
+                        rotationQueue = myTurn;
+                        await prev;
+                        config.__releaseRotation = release;
                 }
 
-                // If cookie is missing or expired, but rememberMe is active in localStorage, restore authData
-                if (!authData?.token && typeof localStorage !== 'undefined' && localStorage.getItem('cloudnet_remember_me') === 'true') {
-                        const token = localStorage.getItem('token');
-                        const uid = localStorage.getItem('uid');
-                        const uniqueid = localStorage.getItem('unqkey');
-                        if (token && uid) {
-                                authData = { token, uid, uniqueid };
-                                Method.setCookie("authdata", authData, 30 * 24 * 60);
-                        }
-                }
+                const authData = getActiveAuthData();
 
                 if (authData?.token) config.headers.token = `Bearer ${authData.token}`;
                 if (authData?.uid) config.headers.uid = authData.uid;
@@ -33,14 +158,26 @@ axios.interceptors.request.use(
                 config.headers.platform = "web"
                 return config;
         },
-        (error) => Promise.reject(error)
+        (error) => {
+                releaseQueueSlot(error?.config);
+                return Promise.reject(error);
+        }
 );
 
-// 🔄 Auto Update Cookie + Logout on 401
+// 🔄 Always save newly rotated JWT from every API response + Logout on 401
 let isRedirecting401 = false;
 axios.interceptors.response.use(
-        (response) => response,
+        (response) => {
+                saveAuthToken(response.headers);
+                releaseQueueSlot(response.config);
+                return response;
+        },
         (error) => {
+                if (error.response && error.response.status !== 401) {
+                        saveAuthToken(error.response.headers);
+                }
+                releaseQueueSlot(error?.config);
+
                 if (error.response && (error.response.status === 428 || error.response.data?.code === 'TELEGRAM_SESSION_REVOKED')) {
                         if (typeof window !== 'undefined') {
                                 window.dispatchEvent(new CustomEvent('cloudnet:telegram-session-revoked', {
@@ -55,12 +192,7 @@ axios.interceptors.response.use(
                                 try {
                                         sessionStorage.setItem("sessionExpiredMsg", msg);
                                 } catch (_) {}
-                                localStorage.removeItem("userSession");
-
-                                document.cookie.split(";").forEach(cookie => {
-                                        const name = cookie.split("=")[0].trim();
-                                        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
-                                });
+                                clearStoredAuth();
 
                                 if (typeof window !== 'undefined') {
                                         window.dispatchEvent(new CustomEvent('cloudnet:unauthorized'));
@@ -79,16 +211,7 @@ export default class APIs {
         async safePost(url, body = {}, headers = {}) {
                 try {
                         const response = await axios.post(`${Config.backendurl}${url}`, body, { headers });
-                        if (response.data.status === 200 && response.headers.token) {
-                                const authCookie = {
-                                        token: response.headers.token,
-                                        uid: response.headers.uid,
-                                        uniqueid: response.headers.unqkey,
-                                };
-                                const isRemembered = typeof localStorage !== 'undefined' && localStorage.getItem('cloudnet_remember_me') === 'true';
-                                const durationMinutes = isRemembered ? (30 * 24 * 60) : 120;
-                                Method.setCookie("authdata", authCookie, durationMinutes);
-                        }
+                        saveAuthToken(response.headers);
                         return { ...response.data, __headers: response.headers };
                 } catch (error) {
                         if (error.response) return error.response.data;
@@ -150,10 +273,13 @@ export default class APIs {
         }
 
         async Login(email, password, rememberMe = false) {
-                const result = await this.safePost("login", { email, password, rememberMe });
+                const isRemembered = Boolean(rememberMe);
+                try {
+                        localStorage.setItem('cloudnet_remember_me', isRemembered ? 'true' : 'false');
+                } catch (_) {}
+                const result = await this.safePost("login", { email, password, rememberMe: isRemembered });
                 if (result.status === 200 && !result.requires2FA) {
-                        const isRemembered = Boolean(rememberMe);
-                        Method.setCookie("admindata", result.data, isRemembered ? (30 * 24 * 60) : 120);
+                        Method.setCookie("admindata", result.data, isRemembered ? REMEMBER_DURATION_MIN : SESSION_DURATION_MIN);
                         if (result.permission) {
                                 Method.setPermissions(result.permission);
                         }

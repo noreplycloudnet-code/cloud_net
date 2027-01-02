@@ -37,7 +37,7 @@ const Login = () => {
       const stored = localStorage.getItem('cloudnet_remembered_credentials');
       if (stored) {
         const parsed = JSON.parse(stored);
-        // Stored for 6 months: 180 days in ms
+        // Stored for 1 month (30 days)
         if (parsed && parsed.expiresAt && Date.now() < parsed.expiresAt) {
           if (parsed.emailOrNumber) setEmailOrNumber(parsed.emailOrNumber);
           if (parsed.password) setPassword(parsed.password);
@@ -77,14 +77,13 @@ const Login = () => {
       const result = await API.Login(emailOrNumber, password, rememberMe);
       if (result.status === 200) {
         if (rememberMe) {
-          // Store username & password in frontend for 6 months
-          // 6 months = 180 days = 180 * 24 * 60 * 60 * 1000 ms = 15,552,000,000 ms
-          const SIX_MONTHS_MS = 180 * 24 * 60 * 60 * 1000;
+          // Store username & password in frontend for 1 month (30 days)
+          const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
           const credentialsToStore = {
             emailOrNumber,
             password,
             rememberMe: true,
-            expiresAt: Date.now() + SIX_MONTHS_MS
+            expiresAt: Date.now() + ONE_MONTH_MS
           };
           localStorage.setItem('cloudnet_remembered_credentials', JSON.stringify(credentialsToStore));
           localStorage.setItem('cloudnet_remember_me', 'true');
@@ -170,6 +169,12 @@ const Login = () => {
     setLoading(true);
 
     try {
+      if (loginMode !== 'forgot') {
+        try {
+          localStorage.setItem('cloudnet_remember_me', rememberMe ? 'true' : 'false');
+          if (!rememberMe) localStorage.removeItem('cloudnet_remembered_credentials');
+        } catch (_) {}
+      }
       const verifyResponse = await API.verifyTelegramCode({
         emailOrNumber: emailOrNumber,
         phoneCodeHash,
@@ -193,6 +198,7 @@ const Login = () => {
             if (rememberMe) {
               localStorage.setItem('cloudnet_remember_me', 'true');
             } else {
+              localStorage.removeItem('cloudnet_remembered_credentials');
               localStorage.setItem('cloudnet_remember_me', 'false');
             }
             await API.LoginData();
